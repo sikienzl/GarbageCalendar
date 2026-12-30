@@ -36,7 +36,7 @@ import java.util.TreeSet;
  *   <li>the holidays entered with "Als Feiertag markieren"</li>
  *   <li>the regional holidays that were enabled by check box, scoped by year and federal state
  *       because their date is resolved per year</li>
- *   <li>the year and the federal state the user has selected last</li>
+ *   <li>the year, the federal state and the PDF style the user has selected last</li>
  * </ul>
  * The reasons keep the internal encoding of {@link ReasonEncoder}, including the line breaks that
  * separate several reasons of one day.
@@ -49,6 +49,7 @@ public class CalendarData {
 
     private Integer preferredYear;
     private GermanState preferredState;
+    private PdfStyle preferredPdfStyle;
 
     /** The live map of the reasons, so that the PDF generator can read it without a copy. */
     public Map<YearMonth, Map<Integer, String>> getReasons() {
@@ -165,6 +166,15 @@ public class CalendarData {
 
     public void setPreferredState(GermanState preferredState) {
         this.preferredState = preferredState;
+    }
+
+    /** The PDF style of the last export, {@code null} while the user never chose one. */
+    public PdfStyle getPreferredPdfStyle() {
+        return preferredPdfStyle;
+    }
+
+    public void setPreferredPdfStyle(PdfStyle preferredPdfStyle) {
+        this.preferredPdfStyle = preferredPdfStyle;
     }
 
     /**

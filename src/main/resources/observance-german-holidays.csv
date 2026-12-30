@@ -1,0 +1,10 @@
+# Days that are kept out of the statutory list of a federal state but are still shown in the
+# calendar, because nobody collects waste on them and everybody recognises them.
+# Format: offsetFromEaster;name;states;allowsGarbageCollection
+#
+# Ostersonntag and Pfingstsonntag are statutory holidays in Brandenburg only, so they are listed
+# in movable-german-holidays.csv for BB. Every other state shows them through this file, which
+# keeps the official number of statutory holidays of a state intact.
+# A date that is already a statutory holiday of the selected state is never replaced.
+0;Ostersonntag;ALL;false
+49;Pfingstsonntag;ALL;false

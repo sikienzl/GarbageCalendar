@@ -32,6 +32,10 @@ import java.util.regex.Pattern;
  * whole federal state. They are never marked automatically, they are only offered as an option once
  * the matching state is selected.
  *
+ * <p>A fifth resource, {@code /observance-german-holidays.csv}, contains days that are not statutory
+ * in every state but are still shown in the calendar, such as Easter Sunday. {@link #forYear} stays
+ * the statutory list of a state, {@link #displayedForYear} is the list the calendar shows.
+ *
  * <p>Lines starting with {@code #} are comments and blank lines are ignored.
  */
 public final class GermanHolidays {
@@ -40,6 +44,7 @@ public final class GermanHolidays {
     private static final String MOVABLE_RESOURCE = "/movable-german-holidays.csv";
     private static final String RELATIVE_RESOURCE = "/relative-german-holidays.csv";
     private static final String OPTIONAL_RESOURCE = "/optional-german-holidays.csv";
+    private static final String OBSERVANCE_RESOURCE = "/observance-german-holidays.csv";
 
     /** Matches a rule like {@code wednesdayBefore(11-23)}. */
     private static final Pattern WEEKDAY_BEFORE_RULE =
@@ -55,6 +60,30 @@ public final class GermanHolidays {
         readResource(FIXED_RESOURCE, year, state, Kind.FIXED, sink);
         readResource(MOVABLE_RESOURCE, year, state, Kind.FROM_EASTER, sink);
         readResource(RELATIVE_RESOURCE, year, state, Kind.RULE, sink);
+        return holidays;
+    }
+
+    /**
+     * The holidays the calendar of a year shows: the statutory ones of the state plus the days that
+     * are only kept out of the statutory list, such as Easter Sunday. A statutory entry always wins,
+     * so Brandenburg keeps its statutory Ostersonntag instead of the plain observance.
+     */
+    public static Map<LocalDate, Holiday> displayedForYear(int year, GermanState state) {
+        Map<LocalDate, Holiday> displayed = new LinkedHashMap<>(forYear(year, state));
+        observanceHolidaysFor(year, state).forEach(displayed::putIfAbsent);
+        return displayed;
+    }
+
+    /**
+     * Days that are shown in every state without being a statutory holiday there. Easter Sunday and
+     * Pentecost Sunday are statutory in Brandenburg only, so the other states would otherwise show
+     * two unnamed Sundays.
+     */
+    public static Map<LocalDate, Holiday> observanceHolidaysFor(int year, GermanState state) {
+        Map<LocalDate, Holiday> holidays = new LinkedHashMap<>();
+        HolidaySink sink = (date, name, allowsGarbageCollection, scopeHint) ->
+                add(holidays, date, name, allowsGarbageCollection);
+        readResource(OBSERVANCE_RESOURCE, year, state, Kind.FROM_EASTER, sink);
         return holidays;
     }
 

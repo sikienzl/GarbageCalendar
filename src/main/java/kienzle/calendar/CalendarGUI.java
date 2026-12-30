@@ -58,6 +58,8 @@ public class CalendarGUI extends JFrame {
     private JTable table;
     private JLabel monthLabel;
     private JPanel optionalHolidayPanel;
+    /** Grayscale or colour cells, remembered between the sessions. */
+    private JComboBox<PdfStyle> pdfStyleComboBox;
     /** Holidays currently shown, rebuilt for the selected year and federal state. */
     private final Map<LocalDate, Holiday> holidaysMap = new HashMap<>();
     /** Everything the user has entered, loaded once and saved after every change. */
@@ -138,7 +140,9 @@ public class CalendarGUI extends JFrame {
 
                 try {
                     CalendarPDFGenerator pdfGenerator = new CalendarPDFGenerator();
-                    pdfGenerator.generatePDF(selectedFile, (int) yearComboBox.getSelectedItem(), calendarData, holidaysMap);
+                    pdfGenerator.generatePDF(selectedFile, (int) yearComboBox.getSelectedItem(),
+                            calendarData, holidaysMap, reasonColorMap,
+                            (PdfStyle) pdfStyleComboBox.getSelectedItem());
                     JOptionPane.showMessageDialog(this, "PDF erfolgreich gespeichert!", "Erfolg", JOptionPane.INFORMATION_MESSAGE);
                 } catch (IOException ex) {
                     JOptionPane.showMessageDialog(this, "Fehler beim Speichern der PDF: " + ex.getMessage(), "Fehler", JOptionPane.ERROR_MESSAGE);
@@ -146,17 +150,32 @@ public class CalendarGUI extends JFrame {
             }
         });
 
-
-
+        // Colour or grayscale cells, the choice of the previous session is selected before the
+        // listener is attached, so a start never writes the file
+        pdfStyleComboBox = new JComboBox<>(PdfStyle.values());
+        PdfStyle preferredStyle = userData.getPreferredPdfStyle();
+        if (preferredStyle != null) {
+            pdfStyleComboBox.setSelectedItem(preferredStyle);
+        }
+        pdfStyleComboBox.addActionListener(e -> {
+            userData.setPreferredPdfStyle((PdfStyle) pdfStyleComboBox.getSelectedItem());
+            autosaveCalendarData();
+        });
 
         // Offers holidays that are not statutory for the whole selected state, e.g. Augsburg
         optionalHolidayPanel = new JPanel(new FlowLayout(FlowLayout.CENTER, 8, 0));
         JPanel southPanel = new JPanel();
         southPanel.setLayout(new BoxLayout(southPanel, BoxLayout.Y_AXIS));
         optionalHolidayPanel.setAlignmentX(Component.CENTER_ALIGNMENT);
-        exportButton.setAlignmentX(Component.CENTER_ALIGNMENT);
+
+        // the version of the export, directly beside the export button
+        JPanel exportPanel = new JPanel(new FlowLayout(FlowLayout.CENTER, 6, 0));
+        exportPanel.add(new JLabel("PDF-Version:"));
+        exportPanel.add(pdfStyleComboBox);
+        exportPanel.add(exportButton);
+        exportPanel.setAlignmentX(Component.CENTER_ALIGNMENT);
         southPanel.add(optionalHolidayPanel);
-        southPanel.add(exportButton);
+        southPanel.add(exportPanel);
 
         headerPanel.add(prevButton, BorderLayout.WEST);
         headerPanel.add(titlePanel, BorderLayout.CENTER);
@@ -382,13 +401,14 @@ public class CalendarGUI extends JFrame {
     }
 
     /**
-     * Builds the holidays that are currently visible: the statutory ones of the selected state, the
-     * regional holidays the user has enabled and his own entries, which always win. The map is
-     * rebuilt from scratch, so holidays of a previously selected state never stay behind.
+     * Builds the holidays that are currently visible: the statutory ones of the selected state with
+     * the days that are only shown such as Easter Sunday, the regional holidays the user has enabled
+     * and his own entries, which always win. The map is rebuilt from scratch, so holidays of a
+     * previously selected state never stay behind.
      */
     private void rebuildHolidays(int year, GermanState state) {
         holidaysMap.clear();
-        holidaysMap.putAll(GermanHolidays.forYear(year, state));
+        holidaysMap.putAll(GermanHolidays.displayedForYear(year, state));
 
         for (OptionalHoliday option : GermanHolidays.optionalHolidaysFor(year, state)) {
             if (userData.getEnabledOptionalHolidayKeys(year, state).contains(option.getKey())

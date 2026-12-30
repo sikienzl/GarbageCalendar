@@ -7,6 +7,7 @@ import org.apache.pdfbox.pdmodel.font.PDType1Font;
 import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
 import org.apache.pdfbox.pdmodel.common.PDRectangle;
 
+import java.awt.Color;
 import java.io.File;
 import java.io.IOException;
 import java.time.LocalDate;
@@ -18,44 +19,43 @@ public class CalendarPDFGenerator {
     private static final PDType1Font FONT_REGULAR = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
     private static final PDType1Font FONT_BOLD = new PDType1Font(Standard14Fonts.FontName.HELVETICA_BOLD);
 
-    public void generatePDF(File file, int year, Map<YearMonth, Map<Integer, String>> calendarData, Map<LocalDate, Holiday> holidaysMap) throws IOException {
+    /** Gray of a public holiday and of a Sunday. */
+    static final Color HOLIDAY_COLOR = new Color(192, 192, 192);
+    /** Gray of a day that is a holiday and is collected on anyway, e.g. Heiligabend. */
+    static final Color COLLECTED_HOLIDAY_COLOR = new Color(165, 165, 165);
+    /** Gray of a regular waste collection in the grayscale version. */
+    static final Color COLLECTION_COLOR = new Color(128, 128, 128);
+    /** Gray of a cell that only carries a special collection ("Sonderfall"). */
+    static final Color SPECIAL_COLOR = new Color(220, 220, 220);
+
+    /**
+     * @param reasonColors colour of every waste bin type, used by {@link PdfStyle#COLOR} only
+     * @param style        grayscale cells or the colour of the waste bins
+     */
+    public void generatePDF(File file, int year, Map<YearMonth, Map<Integer, String>> calendarData,
+                            Map<LocalDate, Holiday> holidaysMap, Map<String, Color> reasonColors,
+                            PdfStyle style) throws IOException {
         try (PDDocument document = new PDDocument()) {
             // first page: January - June
             PDRectangle landscape = new PDRectangle(PDRectangle.A4.getHeight(), PDRectangle.A4.getWidth());
             PDPage page1 = new PDPage(landscape);
             document.addPage(page1);
-            addCalendarToPage(document, page1, year, 1, 6, calendarData, holidaysMap);
+            addCalendarToPage(document, page1, year, 1, 6, calendarData, holidaysMap, reasonColors, style);
 
             // second page: July - December
             PDPage page2 = new PDPage(landscape);
             document.addPage(page2);
-            addCalendarToPage(document, page2, year, 7, 12, calendarData, holidaysMap);
+            addCalendarToPage(document, page2, year, 7, 12, calendarData, holidaysMap, reasonColors, style);
 
             document.save(file);
         }
     }
 
 
-    private List<String> splitReasons(List<String> reasons) {
-        List<String> newReasons = new LinkedList<>();
-
-        for (String reason : reasons) {
-            if (reason.contains("\n")) {
-                // Split the string by \n and add each part to the list
-                String[] splitParts = reason.split("\n");
-                Collections.addAll(newReasons, splitParts);
-            } else {
-                // Add the reason directly if it does not contain \n
-                newReasons.add(reason);
-            }
-        }
-
-        return newReasons;
-    }
-
-
     private void addCalendarToPage(PDDocument document, PDPage page, int year, int startMonth, int endMonth,
-                                   Map<YearMonth, Map<Integer, String>> calendarData, Map<LocalDate, Holiday> holidaysMap) throws IOException {
+                                   Map<YearMonth, Map<Integer, String>> calendarData,
+                                   Map<LocalDate, Holiday> holidaysMap, Map<String, Color> reasonColors,
+                                   PdfStyle style) throws IOException {
         try (PDPageContentStream contentStream = new PDPageContentStream(document, page)) {
             // header with the year
             contentStream.setFont(FONT_BOLD, 18);
@@ -112,25 +112,12 @@ public class CalendarPDFGenerator {
                             : collectionReason.isEmpty() ? holiday.getName()
                             : holiday.getName() + "\n" + collectionReason;
 
-                    boolean hasSpecial = ReasonEncoder.hasSpecial(rawReason);
-                    boolean isGarbageDay = hasGarbageType(rawReason);
                     String weekday = getWeekdayName(YearMonth.of(year, month).atDay(day).getDayOfWeek().getValue());
                     boolean isSunday = "Sonntag".equalsIgnoreCase(weekday) || "So".equalsIgnoreCase(weekday);
 
-                    // background of the cell
-                    if (holiday != null || isSunday) {
-                        if (holiday != null && holiday.allowsGarbageCollection() && !collectionReason.isEmpty()) {
-                            contentStream.setNonStrokingColor(165, 165, 165);
-                        } else {
-                            contentStream.setNonStrokingColor(192, 192, 192); // gray for public holidays
-                        }
-                    } else if (isGarbageDay) {
-                        contentStream.setNonStrokingColor(128, 128, 128);
-                    } else if (hasSpecial) {
-                        contentStream.setNonStrokingColor(220, 220, 220); // light gray for special collections
-                    } else {
-                        contentStream.setNonStrokingColor(255, 255, 255); // white (default)
-                    }
+                    // background of the cell, the same rule the table of the application uses
+                    Color background = backgroundOf(rawReason, holiday, isSunday, reasonColors, style);
+                    contentStream.setNonStrokingColor(background);
 
                     contentStream.addRect(cellX, cellY, cellWidth, -cellHeight);
                     contentStream.fill();
@@ -143,7 +130,9 @@ public class CalendarPDFGenerator {
                     // one line per reason of the cell
                     String[] reasonLines = reason.split("\n");
 
-                    contentStream.setNonStrokingColor(0, 0, 0); // black text
+                    // black on a light cell, white on a dark bin colour
+                    Color textColor = textOn(background);
+                    contentStream.setNonStrokingColor(textColor);
                     contentStream.beginText();
                     contentStream.newLineAtOffset(cellX + 1, cellY - 12); // day number
                     contentStream.showText(text);
@@ -243,24 +232,62 @@ public class CalendarPDFGenerator {
     }
 
     /**
-     * Checks whether the cell value contains a regular garbage type. Public holidays and special
-     * collections (marked texts) are ignored.
+     * Background of a cell. A holiday or a Sunday keeps its gray in both versions, so the colours of
+     * the waste bins stay the only colour of the page. In the grayscale version every collection has
+     * the same dark gray, in the colour version it is the colour of its bin.
      */
-    private boolean hasGarbageType(String rawReason) {
+    static Color backgroundOf(String rawReason, Holiday holiday, boolean isSunday,
+                              Map<String, Color> reasonColors, PdfStyle style) {
+        if (holiday != null || isSunday) {
+            boolean collectedOnAHoliday = holiday != null && holiday.allowsGarbageCollection()
+                    && !ReasonEncoder.display(rawReason).isEmpty();
+            return collectedOnAHoliday ? COLLECTED_HOLIDAY_COLOR : HOLIDAY_COLOR;
+        }
+
+        GarbageType garbageType = firstGarbageType(rawReason);
+        if (garbageType != null) {
+            Color binColor = style == PdfStyle.COLOR && reasonColors != null
+                    ? reasonColors.get(garbageType.toString())
+                    : null;
+            return binColor != null ? binColor : COLLECTION_COLOR;
+        }
+
+        if (ReasonEncoder.hasSpecial(rawReason)) {
+            return SPECIAL_COLOR;
+        }
+        return Color.WHITE;
+    }
+
+    /**
+     * Colour of the text of a cell. A dark bin colour, such as the black of the residual waste, would
+     * swallow black text.
+     */
+    static Color textOn(Color background) {
+        double brightness = (background.getRed() * 299.0
+                + background.getGreen() * 587.0
+                + background.getBlue() * 114.0) / 1000.0;
+        return brightness < 128 ? Color.WHITE : Color.BLACK;
+    }
+
+    /**
+     * The regular waste type a cell was filled with, {@code null} when it only carries a public
+     * holiday or a special collection (marked text).
+     */
+    private static GarbageType firstGarbageType(String rawReason) {
         for (String line : ReasonEncoder.splitLines(rawReason)) {
             if (ReasonEncoder.isHoliday(line) || ReasonEncoder.isSpecial(line)) {
                 continue;
             }
             for (GarbageType type : GarbageType.values()) {
                 if (type.toString().equals(line)) {
-                    return true;
+                    return type;
                 }
             }
         }
-        return false;
+        return null;
     }
 
-    // Hilfsmethode, um den Wochentag des Tags als String zurückzugeben
+    // returns the short name of a weekday, the same abbreviation the table of the application uses
     private String getWeekdayName(int weekdayIndex) {
         switch (weekdayIndex) {
             case 1:

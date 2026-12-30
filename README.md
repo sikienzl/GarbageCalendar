@@ -15,24 +15,26 @@
 - **Federal state selection** for the statutory public holidays of that state
 - **Automatic public holidays** for the selected state: fixed dates, the movable ones calculated
   from Easter (Karfreitag, Ostersonntag, Ostermontag, Christi Himmelfahrt, Pfingstsonntag,
-  Pfingstmontag, Fronleichnam) and weekday rules such as Buß- und Bettag
+  Pfingstmontag, Fronleichnam) and weekday rules such as Buß- und Bettag.
+  Ostersonntag and Pfingstsonntag are shown in every state, but they are statutory holidays in
+  Brandenburg only, so they never change the number of statutory holidays of a state
 - **Daily garbage assignment** to specific waste types
 - **Special collections** ("Sonderfall") with a free text, e.g. a club paper collection
 - **Manual public holiday configuration** for local exceptions such as the Augsburger Friedensfest
 - **Optional regional holidays** offered as a check box when the state is selected, e.g. the
   Augsburger Friedensfest or Mariä Himmelfahrt in parts of Bavaria
-- **Automatic save** - every entry, every ticked holiday and the last selected year and state are
-  stored immediately, a save button is not needed
+- **Automatic save** - every entry, every ticked holiday, the last selected year, the state and the
+  selected PDF style are stored immediately, a save button is not needed
 - **Platform specific data directory** so the entries survive regardless of where the application
   is started from
 - **Single instance** - a second window refuses to start, because both windows would write the same
   file
 
 ### Export Options
-- **PDF export** (grayscale version available)
-
-### Upcoming Features (Planned)
-- Color PDF export option
+- **PDF export** of the whole year on two landscape pages
+- **Two versions** - `Schwarz-Weiß` for a printer without colour and `Farbig` with the colour of
+  every waste bin, taken from `garbageCans.xml`. The selected version is remembered, the public
+  holidays and the Sundays keep their gray in both versions
 
 ## 📦 Installation
 
@@ -66,6 +68,7 @@ The holiday lists are plain resources and can be edited without touching the cod
 | `src/main/resources/movable-german-holidays.csv` | holidays as a day offset from Easter Sunday |
 | `src/main/resources/relative-german-holidays.csv` | holidays following a weekday rule, e.g. `wednesdayBefore(11-23)` |
 | `src/main/resources/optional-german-holidays.csv` | holidays of parts of a state only, offered as a check box |
+| `src/main/resources/observance-german-holidays.csv` | days that are shown in every state without being a statutory holiday there |
 
 All files use a `states` column (`ALL` or a list of state codes such as `BW,BY`). Holidays that
 only apply to a single city or municipality are not contained in the first three files - the fourth
@@ -80,7 +83,7 @@ The application keeps these files in the configuration directory of the current 
 | File | Content |
 | --- | --- |
 | `garbageCans.xml` | the waste bins of a municipality, created with the four typical German bins on the first start |
-| `calendar-data.xml` | the reasons of the "Grund" column, the manually entered holidays, the ticked regional holidays and the last selected year and state |
+| `calendar-data.xml` | the reasons of the "Grund" column, the manually entered holidays, the ticked regional holidays, the last selected year and state and the selected PDF style |
 | `application.lock` | marks that the application is running, empty and managed by the operating system |
 
 | Operating system | Directory |
@@ -116,6 +119,9 @@ impossible to see in the GUI:
 - the editability of a month table, so a holiday without waste collection cannot be edited and every
   real edit triggers exactly one save
 - the lock of the running instance, so a second window is noticed instead of overwriting the entries
+- the colour of a PDF cell, so a waste bin cannot be printed in the wrong colour and a dark bin
+  cannot swallow its text
+- the remembered PDF style, so an unknown value in the data file cannot break the calendar
 
 ## 🤝 Support & Donations
 For questions or support, contact: <sikienzl.github@t-online.de>

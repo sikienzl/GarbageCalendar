@@ -143,6 +143,43 @@ class CalendarDataStoreTest {
     }
 
     @Test
+    void theSelectedPdfStyleSurvives(@TempDir Path directory) throws Exception {
+        Path file = directory.resolve("calendar-data.xml");
+        CalendarData data = new CalendarData();
+        data.setPreferredPdfStyle(PdfStyle.COLOR);
+
+        new CalendarDataStore().save(file, data);
+        CalendarData loaded = new CalendarDataStore().load(file);
+
+        assertEquals(PdfStyle.COLOR, loaded.getPreferredPdfStyle());
+        assertTrue(Files.readString(file).contains("pdfStyle=\"color\""));
+    }
+
+    @Test
+    void anUnknownPdfStyleIsIgnoredInsteadOfCrashing(@TempDir Path directory) throws Exception {
+        Path file = directory.resolve("calendar-data.xml");
+        Files.writeString(file, "<GarbageCalendarData formatVersion=\"1\">"
+                + "<Preferences year=\"2026\" pdfStyle=\"rainbow\"/></GarbageCalendarData>");
+
+        CalendarData loaded = new CalendarDataStore().load(file);
+
+        assertEquals(PdfStyle.GRAYSCALE, loaded.getPreferredPdfStyle());
+        assertEquals(2026, loaded.getPreferredYear());
+    }
+
+    @Test
+    void aFileWithoutThePdfStyleAttributeIsStillReadable(@TempDir Path directory) throws Exception {
+        Path file = directory.resolve("calendar-data.xml");
+        Files.writeString(file, "<GarbageCalendarData formatVersion=\"1\">"
+                + "<Preferences year=\"2026\" state=\"BW\"/></GarbageCalendarData>");
+
+        CalendarData loaded = new CalendarDataStore().load(file);
+
+        assertNull(loaded.getPreferredPdfStyle());
+        assertEquals(GermanState.BADEN_WUERTTEMBERG, loaded.getPreferredState());
+    }
+
+    @Test
     void anEmptyCalendarIsWrittenAndReadWithoutAnyEntry(@TempDir Path directory) throws Exception {
         Path file = directory.resolve("calendar-data.xml");
 

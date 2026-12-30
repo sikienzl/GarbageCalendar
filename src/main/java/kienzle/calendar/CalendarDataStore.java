@@ -181,6 +181,11 @@ public final class CalendarDataStore {
         if (state != null) {
             data.setPreferredState(state);
         }
+
+        String pdfStyle = element.getAttribute("pdfStyle");
+        if (pdfStyle != null && !pdfStyle.isBlank()) {
+            data.setPreferredPdfStyle(PdfStyle.fromCode(pdfStyle));
+        }
     }
 
     private void readYears(Element root, CalendarData data) throws IOException {
@@ -226,6 +231,9 @@ public final class CalendarDataStore {
         }
         if (data.getPreferredState() != null) {
             preferences.setAttribute("state", data.getPreferredState().getCode());
+        }
+        if (data.getPreferredPdfStyle() != null) {
+            preferences.setAttribute("pdfStyle", data.getPreferredPdfStyle().getCode());
         }
         root.appendChild(preferences);
     }
