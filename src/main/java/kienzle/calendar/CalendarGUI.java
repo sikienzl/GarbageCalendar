@@ -18,6 +18,9 @@ package kienzle.calendar;
 
 import kienzle.garbage.GarbageCan;
 import kienzle.holiday.Holiday;
+import kienzle.holiday.GermanHolidays;
+import kienzle.holiday.GermanState;
+import kienzle.holiday.OptionalHoliday;
 import kienzle.month.Month;
 import kienzle.type.GarbageType;
 import kienzle.calendar.CustomTableCellRenderer;
@@ -28,6 +31,8 @@ import javax.swing.table.DefaultTableModel;
 import java.awt.*;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.io.File;
@@ -35,6 +40,7 @@ import java.io.IOException;
 import java.time.LocalDate;
 import java.time.Year;
 import java.time.YearMonth;
+import java.time.format.DateTimeFormatter;
 import java.time.format.TextStyle;
 import java.util.*;
 import java.util.List;
@@ -47,10 +53,15 @@ public class CalendarGUI extends JFrame {
     private List<GarbageCan> garbageCans;
     private Map<String, Color> reasonColorMap;
     private JComboBox<Integer> yearComboBox;
+    private JComboBox<GermanState> stateComboBox;
     private JLabel titleLabel;
     private JTable table;
     private JLabel monthLabel;
-    private Map<Integer, Holiday> holidaysMap = new HashMap<>();
+    private JPanel optionalHolidayPanel;
+    private final Set<String> enabledOptionalHolidayKeys = new HashSet<>();
+    private final Map<String, LocalDate> appliedOptionalHolidayDates = new HashMap<>();
+    private Map<LocalDate, Holiday> holidaysMap = new HashMap<>();
+    private final Set<LocalDate> automaticHolidayDates = new HashSet<>();
     //private Map<YearMonth, List<String>> calendarData = new HashMap<>();
     private Map<YearMonth, Map<Integer, String>> calendarData = new HashMap<>();
 
@@ -78,9 +89,13 @@ public class CalendarGUI extends JFrame {
         fillYearComboBox(); // Methode zum Füllen der Jahre
         yearComboBox.addActionListener(new YearSelectionListener());
 
+        stateComboBox = new JComboBox<>(GermanState.values());
+        stateComboBox.addActionListener(new YearSelectionListener());
+
         JPanel titlePanel = new JPanel(new FlowLayout(FlowLayout.CENTER));
         titlePanel.add(titleLabel);
         titlePanel.add(yearComboBox);
+        titlePanel.add(stateComboBox);
 
         JButton exportButton = new JButton("PDF Exportieren");
         exportButton.addActionListener(e -> {
@@ -111,9 +126,18 @@ public class CalendarGUI extends JFrame {
 
 
 
+        // Offers holidays that are not statutory for the whole selected state, e.g. Augsburg
+        optionalHolidayPanel = new JPanel(new FlowLayout(FlowLayout.CENTER, 8, 0));
+        JPanel southPanel = new JPanel();
+        southPanel.setLayout(new BoxLayout(southPanel, BoxLayout.Y_AXIS));
+        optionalHolidayPanel.setAlignmentX(Component.CENTER_ALIGNMENT);
+        exportButton.setAlignmentX(Component.CENTER_ALIGNMENT);
+        southPanel.add(optionalHolidayPanel);
+        southPanel.add(exportButton);
+
         headerPanel.add(prevButton, BorderLayout.WEST);
         headerPanel.add(titlePanel, BorderLayout.CENTER);
-        headerPanel.add(exportButton, BorderLayout.SOUTH);
+        headerPanel.add(southPanel, BorderLayout.SOUTH);
         headerPanel.add(nextButton, BorderLayout.EAST);
 
         mainPanel.add(headerPanel, BorderLayout.NORTH);
@@ -154,7 +178,20 @@ public class CalendarGUI extends JFrame {
         cardPanel.removeAll();
         int selectedYear = (int) yearComboBox.getSelectedItem();
 
-        titleLabel.setText("Kalender"); // Aktualisiere den Titel
+        for (LocalDate date : automaticHolidayDates) {
+            holidaysMap.remove(date);
+        }
+        automaticHolidayDates.clear();
+
+        GermanState state = (GermanState) stateComboBox.getSelectedItem();
+        Map<LocalDate, Holiday> statutoryHolidays = GermanHolidays.forYear(selectedYear, state);
+        holidaysMap.putAll(statutoryHolidays);
+        automaticHolidayDates.addAll(statutoryHolidays.keySet());
+
+        applyEnabledOptionalHolidays(selectedYear, state);
+        updateOptionalHolidayOptions(selectedYear, state);
+
+        titleLabel.setText("Kalender");
 
         JPanel firstHalfPanel = createCalendarPanel(selectedYear, 1, 6);
         JPanel secondHalfPanel = createCalendarPanel(selectedYear, 7, 12);
@@ -186,24 +223,15 @@ public class CalendarGUI extends JFrame {
 
                 // Wenn der Tag einen Grund hat, weise diesen zu
                 String reason = dailyReasons.getOrDefault(day, "");
-                if (!reason.isEmpty()) {
-                    data[day - 1][2] = reason;
-                } else {
-                    Holiday holiday = holidaysMap.get(day);
-                    if (holiday != null) {
-                        data[day - 1][2] = holiday.getName();
-                    } else {
-                        data[day - 1][2] = ""; // Platzhalter für Grund
-                    }
-                }
+                data[day - 1][2] = reason;
             }
 
             int finalMonth1 = month;
             DefaultTableModel model = new DefaultTableModel(data, columnNames) {
                 @Override
                 public boolean isCellEditable(int row, int column) {
-                    // Nur die "Grund"-Spalte ist editierbar und nur, wenn es kein Feiertag ist
-                    return column == 2 && !holidaysMap.containsKey(row + 1);
+                    Holiday holiday = holidaysMap.get(YearMonth.of(year, finalMonth1).atDay(row + 1));
+                    return column == 2 && (holiday == null || holiday.allowsGarbageCollection());
                 }
 
                 @Override
@@ -224,8 +252,12 @@ public class CalendarGUI extends JFrame {
             };
 
             table = new JTable(model);
-            table.getColumnModel().getColumn(2).setCellEditor(new ReasonCellEditor(this, getReasonTypes()));
-            table.setDefaultRenderer(Object.class, new CustomTableCellRenderer(holidaysMap, reasonColorMap));
+            table.setAutoResizeMode(JTable.AUTO_RESIZE_ALL_COLUMNS);
+            table.setFillsViewportHeight(true);
+            table.getColumnModel().getColumn(2).setCellEditor(
+                    new ReasonCellEditor(this, getReasonTypes(), yearMonth, holidaysMap));
+            table.setDefaultRenderer(Object.class, new CustomTableCellRenderer(holidaysMap, reasonColorMap, yearMonth));
+            JTable monthTable = table;
 
             JPopupMenu popupMenu = new JPopupMenu();
             JMenuItem holidayItem = new JMenuItem("Als Feiertag markieren");
@@ -234,12 +266,15 @@ public class CalendarGUI extends JFrame {
             table.addMouseListener(new MouseAdapter() {
                 @Override
                 public void mousePressed(MouseEvent e) {
-                    if (SwingUtilities.isRightMouseButton(e) && table.isShowing()) {
-                        int row = table.rowAtPoint(e.getPoint());
-                        int column = table.columnAtPoint(e.getPoint());
-                        table.setRowSelectionInterval(row, row);
-                        table.setColumnSelectionInterval(column, column);
-                        popupMenu.show(table, e.getX(), e.getY());
+                    if (SwingUtilities.isRightMouseButton(e) && monthTable.isShowing()) {
+                        int row = monthTable.rowAtPoint(e.getPoint());
+                        int column = monthTable.columnAtPoint(e.getPoint());
+                        if (row >= 0 && column >= 0) {
+                            monthTable.setRowSelectionInterval(row, row);
+                            monthTable.setColumnSelectionInterval(column, column);
+                            holidayItem.setEnabled(!holidaysMap.containsKey(yearMonth.atDay(row + 1)));
+                            popupMenu.show(monthTable, e.getX(), e.getY());
+                        }
                     }
                 }
             });
@@ -260,9 +295,21 @@ public class CalendarGUI extends JFrame {
                 }
             });
 
-            holidayItem.addActionListener(e -> markAsHoliday(table.getSelectedRow(), year));
+            holidayItem.addActionListener(e -> markAsHoliday(monthTable, yearMonth, monthTable.getSelectedRow()));
 
             JScrollPane scrollPane = new JScrollPane(table);
+            JTable currentTable = table;
+            scrollPane.getViewport().addComponentListener(new ComponentAdapter() {
+                @Override
+                public void componentResized(ComponentEvent event) {
+                    int availableHeight = scrollPane.getViewport().getHeight()
+                            - currentTable.getTableHeader().getHeight();
+                    int rowHeight = Math.max(16, availableHeight / currentTable.getRowCount());
+                    if (currentTable.getRowHeight() != rowHeight) {
+                        currentTable.setRowHeight(rowHeight);
+                    }
+                }
+            });
             JPanel tablePanel = new JPanel(new BorderLayout());
             tablePanel.add(scrollPane, BorderLayout.CENTER);
 
@@ -276,28 +323,74 @@ public class CalendarGUI extends JFrame {
         return panel;
     }
 
+    /**
+     * Marks the optional holidays the user has enabled and removes the ones he has disabled again.
+     * They are not part of {@code automaticHolidayDates}, so a manual "Als Feiertag markieren" entry
+     * on the same date always wins and is never removed here.
+     */
+    private void applyEnabledOptionalHolidays(int year, GermanState state) {
+        for (LocalDate date : appliedOptionalHolidayDates.values()) {
+            holidaysMap.remove(date);
+        }
+        appliedOptionalHolidayDates.clear();
+
+        for (OptionalHoliday option : GermanHolidays.optionalHolidaysFor(year, state)) {
+            if (enabledOptionalHolidayKeys.contains(option.getKey())
+                    && !holidaysMap.containsKey(option.date())) {
+                holidaysMap.put(option.date(), option.holiday());
+                appliedOptionalHolidayDates.put(option.getKey(), option.date());
+            }
+        }
+    }
+
+    /**
+     * Rebuilds the check box row for holidays that only apply to parts of the selected state and
+     * keeps the row hidden for states without such holidays.
+     */
+    private void updateOptionalHolidayOptions(int year, GermanState state) {
+        optionalHolidayPanel.removeAll();
+        List<OptionalHoliday> options = GermanHolidays.optionalHolidaysFor(year, state);
+
+        for (OptionalHoliday option : options) {
+            JCheckBox checkBox = new JCheckBox(option.getOptionName(),
+                    enabledOptionalHolidayKeys.contains(option.getKey()));
+            String hint = option.scopeHint();
+            checkBox.setToolTipText((hint == null || hint.isEmpty() ? "" : hint + " - ")
+                    + option.date().format(DateTimeFormatter.ofPattern("dd.MM.yyyy")));
+            checkBox.addActionListener(e -> {
+                if (checkBox.isSelected()) {
+                    enabledOptionalHolidayKeys.add(option.getKey());
+                } else {
+                    enabledOptionalHolidayKeys.remove(option.getKey());
+                }
+                updateCalendarPanel();
+            });
+            optionalHolidayPanel.add(checkBox);
+        }
+
+        optionalHolidayPanel.setVisible(!options.isEmpty());
+        optionalHolidayPanel.revalidate();
+        optionalHolidayPanel.repaint();
+    }
+
     private List<String> getReasonTypes() {
         return garbageCans.stream()
             .map(gc -> gc.getType().toString()).collect(Collectors.toList());
     }
 
-    private void markAsHoliday(int row, int year) {
+    private void markAsHoliday(JTable targetTable, YearMonth yearMonth, int row) {
+        if (row < 0) {
+            return;
+        }
+
         String holidayName = JOptionPane.showInputDialog(this, "Name des Feiertags:");
         if (holidayName != null && !holidayName.trim().isEmpty()) {
-            int day = (int) table.getValueAt(row, 0);
-            String monthName = monthLabel.getText();
-            Month month = Month.valueOf(monthName.toUpperCase(Locale.GERMAN));
-
-            // Create a new holiday
-            Holiday holiday = new Holiday(day, month, year, holidayName);
-            holidaysMap.put(row, holiday);
-
-            // Set the holiday name in the table
-            table.setValueAt(holiday.toString(), row, 2);
-            ((DefaultTableModel) table.getModel()).fireTableRowsUpdated(row, row);
-
-            // Call the method to make the row read-only
-            setHolidayRowReadOnly(row);
+            int day = (int) targetTable.getValueAt(row, 0);
+            LocalDate holidayDate = yearMonth.atDay(day);
+            Month month = Month.values()[yearMonth.getMonthValue() - 1];
+            Holiday holiday = new Holiday(day, month, yearMonth.getYear(), holidayName.trim());
+            holidaysMap.put(holidayDate, holiday);
+            ((DefaultTableModel) targetTable.getModel()).fireTableRowsUpdated(row, row);
         }
     }
 
@@ -321,6 +414,7 @@ public class CalendarGUI extends JFrame {
     private class YearSelectionListener implements ActionListener {
         @Override
         public void actionPerformed(ActionEvent e) {
+            // Reloads the statutory holidays of the selected year and state, then rebuilds both halves
             updateCalendarPanel();
         }
     }

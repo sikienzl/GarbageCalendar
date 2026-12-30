@@ -26,12 +26,17 @@ import kienzle.month.Month;
 public class Holiday extends Day {
     
     private String name;
+    private final boolean allowsGarbageCollection;
 
     public Holiday(int day, Month month, int year, String name) {
-        super(day, month, year);
-        this.name = name;
+        this(day, month, year, name, false);
     }
 
+    public Holiday(int day, Month month, int year, String name, boolean allowsGarbageCollection) {
+        super(day, month, year);
+        this.name = name;
+        this.allowsGarbageCollection = allowsGarbageCollection;
+    }
 
     public String getName() {
         return name;
@@ -39,6 +44,10 @@ public class Holiday extends Day {
 
     public void setName(String name) {
         this.name = name;
+    }
+
+    public boolean allowsGarbageCollection() {
+        return allowsGarbageCollection;
     }
 
     @Override

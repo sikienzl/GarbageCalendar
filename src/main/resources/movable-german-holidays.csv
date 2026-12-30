@@ -1,0 +1,14 @@
+# Movable German public holidays, expressed as a day offset from Easter Sunday.
+# The date of Easter changes every year, so these holidays must be calculated.
+# Format: offsetFromEaster;name;states;allowsGarbageCollection
+# "ALL" applies to every federal state, otherwise a comma separated list of state codes.
+# Offsets: -2 Good Friday, 0 Easter Sunday, +1 Easter Monday, +39 Ascension,
+#          +49 Pentecost Sunday, +50 Pentecost Monday, +60 Corpus Christi.
+# Ostersonntag and Pfingstsonntag are statutory holidays in Brandenburg only.
+-2;Karfreitag;ALL;false
+0;Ostersonntag;BB;false
+1;Ostermontag;ALL;false
+39;Christi Himmelfahrt;ALL;false
+49;Pfingstsonntag;BB;false
+50;Pfingstmontag;ALL;false
+60;Fronleichnam;BW,BY,HE,NW,RP,SL;false

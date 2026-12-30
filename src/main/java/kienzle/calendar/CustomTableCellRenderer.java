@@ -16,104 +16,88 @@ package kienzle.calendar;
  * limitations under the License.
  */
 
-import kienzle.type.GarbageType;
 import kienzle.holiday.Holiday;
 
 import javax.swing.*;
 import javax.swing.table.DefaultTableCellRenderer;
 import java.awt.*;
+import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.Map;
 
 public class CustomTableCellRenderer extends DefaultTableCellRenderer {
 
-    private final Map<Integer, Holiday> holidaysMap;
-    private final Map<String, Color> reasonColorMap;
+    /** Background of a day that only carries a special collection ("Sonderfall"). */
+    private static final Color SPECIAL_COLOR = new Color(220, 220, 220);
 
-    public CustomTableCellRenderer(Map<Integer, Holiday> holidaysMap, Map<String, Color> reasonColorMap) {
+    private final Map<LocalDate, Holiday> holidaysMap;
+    private final Map<String, Color> reasonColorMap;
+    private final YearMonth yearMonth;
+
+    public CustomTableCellRenderer(Map<LocalDate, Holiday> holidaysMap, Map<String, Color> reasonColorMap,
+                                   YearMonth yearMonth) {
         this.holidaysMap = holidaysMap;
         this.reasonColorMap = reasonColorMap;
+        this.yearMonth = yearMonth;
     }
 
     @Override
-    public Component getTableCellRendererComponent(JTable table, Object value, boolean isSelected, boolean hasFocus, int row, int column) {
-        Component c = super.getTableCellRendererComponent(table, value, isSelected, hasFocus, row, column);
+    public Component getTableCellRendererComponent(JTable table, Object value, boolean isSelected,
+                                                   boolean hasFocus, int row, int column) {
+        Component component = super.getTableCellRendererComponent(
+                table, value, isSelected, hasFocus, row, column);
 
-        String dayOfWeek = (String) table.getValueAt(row, 1);
+        LocalDate date = yearMonth.atDay(row + 1);
+        Holiday holiday = holidaysMap.get(date);
+        String rawReason = String.valueOf(table.getValueAt(row, 2));
+        String collectionReason = ReasonEncoder.display(rawReason);
+        boolean hasSpecial = ReasonEncoder.hasSpecial(rawReason);
+        String reason = holiday == null ? collectionReason
+                : collectionReason.isEmpty() ? holiday.getName()
+                : holiday.getName() + "\n" + collectionReason;
+        String dayOfWeek = String.valueOf(table.getValueAt(row, 1));
         boolean isSunday = "Sonntag".equalsIgnoreCase(dayOfWeek) || "So.".equalsIgnoreCase(dayOfWeek);
 
-        boolean isHoliday = holidaysMap.containsKey(row);
+        component.setBackground(Color.WHITE);
+        component.setForeground(Color.BLACK);
+        Color reasonColor = findGarbageColor(rawReason);
 
-        String reason = (String) table.getValueAt(row, 2);
-
-        c.setBackground(Color.WHITE);
-        c.setForeground(Color.BLACK);
-
-        if (isHoliday || isSunday) {
-            c.setBackground(Color.LIGHT_GRAY);
-        } else {
-            Color reasonColor = reasonColorMap.get(reason);
-            if (reasonColor != null) {
-                c.setBackground(reasonColor);
-                c.setForeground(reasonColor.equals(Color.BLACK) ? Color.WHITE : Color.BLACK);
+        if (holiday != null || isSunday) {
+            component.setBackground(Color.LIGHT_GRAY);
+            if (holiday != null && holiday.allowsGarbageCollection() && !collectionReason.isEmpty()) {
+                component.setBackground(new Color(165, 165, 165));
             }
-
-            if (reason != null && !reason.trim().isEmpty() && !isGarbageType(reason)) {
-                c.setBackground(Color.LIGHT_GRAY); 
-            }
-
-            if (column == 2 && value instanceof String) {
-                ((JLabel) c).setText("<html>" + reason.replaceAll("\n", "<br/>") + "</html>");
-                
-                int width = table.getColumnModel().getColumn(column).getWidth();
-                int prefHeight = (int) c.getPreferredSize().getHeight();
-                table.setRowHeight(row, prefHeight);
-            }
+        } else if (reasonColor != null) {
+            component.setBackground(reasonColor);
+            component.setForeground(reasonColor.equals(Color.BLACK) ? Color.WHITE : Color.BLACK);
+        } else if (hasSpecial) {
+            component.setBackground(SPECIAL_COLOR);
+        } else if (!collectionReason.isEmpty()) {
+            component.setBackground(Color.LIGHT_GRAY);
         }
 
-        return c;
+        if (column == 2) {
+            ((JLabel) component).setText("<html>" + reason.replace("\n", "<br/>") + "</html>");
+        }
+
+        return component;
     }
-    /*@Override
-    public Component getTableCellRendererComponent(JTable table, Object value, boolean isSelected, boolean hasFocus, int row, int column) {
-        Component c = super.getTableCellRendererComponent(table, value, isSelected, hasFocus, row, column);
 
-        String dayOfWeek = (String) table.getValueAt(row, 1);
-        boolean isSunday = "Sonntag".equalsIgnoreCase(dayOfWeek) || "So.".equalsIgnoreCase(dayOfWeek);
-
-        boolean isHoliday = holidaysMap.containsKey(row);
-
-        String reason = (String) table.getValueAt(row, 2);
-
-        // Standardfarben
-        c.setBackground(Color.WHITE);
-        c.setForeground(Color.BLACK);
-
-        // Feiertage und Sonntage
-        if (isHoliday || isSunday) {
-            c.setBackground(Color.LIGHT_GRAY);
-        } else {
-            // Färbung basierend auf dem Grund (Mülltypen)
-            Color reasonColor = reasonColorMap.get(reason);
-            if (reasonColor != null) {
-                c.setBackground(reasonColor);
-                c.setForeground(reasonColor.equals(Color.BLACK) ? Color.WHITE : Color.BLACK);
+    /**
+     * Colour of the first regular garbage type contained in the cell, ignoring holidays
+     * and special collections.
+     */
+    private Color findGarbageColor(String rawReason) {
+        for (String line : ReasonEncoder.splitLines(rawReason)) {
+            if (ReasonEncoder.isHoliday(line) || ReasonEncoder.isSpecial(line)) {
+                continue;
+            }
+            Color color = reasonColorMap.get(line);
+            if (color != null) {
+                return color;
             }
         }
-
-        // Inhalt für die "Grund"-Spalte
-        if (column == 2 && value instanceof String) {
-            ((JLabel) c).setText("<html>" + value.toString().replaceAll("\n", "<br/>") + "</html>");
-        }
-
-        return c;
-    }*/
-
-
-    private boolean isGarbageType(String reason) {
-        for (GarbageType type : GarbageType.values()) {
-            if (type.toString().equals(reason)) {
-                return true;
-            }
-        }
-        return false;
+        return null;
     }
+
 }

@@ -1,0 +1,7 @@
+# German holidays that do NOT apply to a whole federal state. They are not marked automatically,
+# instead the application offers them as a check box as soon as the matching state is selected.
+# Format: day;month;name;states;scopeHint;allowsGarbageCollection
+# "states" selects the check box, "scopeHint" explains the restriction and is shown as a tool tip.
+day;month;name;states;scopeHint;allowsGarbageCollection
+8;8;Augsburger Friedensfest;BY;nur die Stadt Augsburg;false
+15;8;Mariä Himmelfahrt;BY;nur Gemeinden mit überwiegend katholischer Bevölkerung;false

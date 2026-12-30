@@ -1,0 +1,6 @@
+# German public holidays that follow a weekday rule instead of a fixed date or Easter.
+# Format: rule;name;states;allowsGarbageCollection
+# Supported rule: <weekday>Before(MM-dd) - the last such weekday strictly before that date.
+# Buesstag: the Wednesday before 23. November, statutory holiday in Saxony only.
+rule;name;states;allowsGarbageCollection
+wednesdayBefore(11-23);Buß- und Bettag;SN;false

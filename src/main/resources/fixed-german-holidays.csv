@@ -1,0 +1,31 @@
+# Fixed (calendar date independent) German public holidays.
+# Format: day;month;name;states;allowsGarbageCollection
+# "ALL" applies to every federal state, otherwise a comma separated list of state codes.
+# allowsGarbageCollection=true keeps the regular waste collection on that day.
+#
+# Movable holidays (Karfreitag, Ostermontag, Christi Himmelfahrt, Pfingstmontag,
+# Fronleichnam) are calculated from Easter and live in movable-german-holidays.csv.
+#
+# Holidays that are not of a whole federal state are not listed here. They live in
+# optional-german-holidays.csv and are offered as a check box:
+#   - Augsburger Friedensfest (8. August) - only the city of Augsburg
+#   - Mariä Himmelfahrt (15. August) in Bavaria - only municipalities with a
+#     predominantly catholic population, therefore Mariä Himmelfahrt is listed here for Saarland only
+# Anything that is not covered by a resource at all can be entered with the
+# "Als Feiertag markieren" context menu.
+#
+# Heiligabend (24.12.) is NOT a statutory holiday - it is a regular working day. It is listed
+# with allowsGarbageCollection=true because waste collection is skipped there anyway.
+day;month;name;states;allowsGarbageCollection
+1;1;Neujahr;ALL;false
+6;1;Heilige Drei Könige;BW,BY,ST;false
+8;3;Internationaler Frauentag;BE,MV;false
+1;5;Tag der Arbeit;ALL;false
+20;9;Weltkindertag;TH;false
+15;8;Mariä Himmelfahrt;SL;false
+3;10;Tag der Deutschen Einheit;ALL;false
+31;10;Reformationstag;BB,MV,SN,ST,TH,HB,HH,NI,SH;false
+1;11;Allerheiligen;BW,BY,NW,RP,SL;false
+24;12;Heiligabend;ALL;true
+25;12;1. Weihnachtstag;ALL;false
+26;12;2. Weihnachtstag;ALL;false

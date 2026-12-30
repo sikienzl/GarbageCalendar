@@ -19,10 +19,14 @@ package kienzle.calendar;
 import javax.swing.*;
 import javax.swing.table.TableCellEditor;
 
+import kienzle.holiday.Holiday;
 import kienzle.weekday.Weekday;
 
 import java.awt.*;
+import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.List;
+import java.util.Map;
 
 public class ReasonCellEditor extends AbstractCellEditor implements TableCellEditor {
 
@@ -30,10 +34,15 @@ public class ReasonCellEditor extends AbstractCellEditor implements TableCellEdi
     private List<String> reasons;
     private String selectedReasons;
     private boolean isSunday;
+    private final YearMonth yearMonth;
+    private final Map<LocalDate, Holiday> holidays;
 
-    public ReasonCellEditor(JFrame parentFrame, List<String> reasons) {
+    public ReasonCellEditor(JFrame parentFrame, List<String> reasons, YearMonth yearMonth,
+                            Map<LocalDate, Holiday> holidays) {
         this.parentFrame = parentFrame;
         this.reasons = reasons;
+        this.yearMonth = yearMonth;
+        this.holidays = holidays;
     }
 
     @Override
@@ -65,8 +74,11 @@ public class ReasonCellEditor extends AbstractCellEditor implements TableCellEdi
 
 
         button.addActionListener(e -> {
-            // Erzeugt den Dialog und wartet auf die Benutzeraktion
-            ReasonSelectionDialog dialog = new ReasonSelectionDialog(parentFrame, reasons, isSunday);
+            Holiday holiday = holidays.get(yearMonth.atDay(row + 1));
+             // Erzeugt den Dialog und wartet auf die Benutzeraktion
+            ReasonSelectionDialog dialog = new ReasonSelectionDialog(
+                    parentFrame, reasons, isSunday && (holiday == null || !holiday.allowsGarbageCollection()),
+                    holiday == null ? null : holiday.getName(), selectedReasons);
             dialog.setVisible(true);
 
             // Überprüft, ob Benutzer eine Auswahl getroffen hat
@@ -74,6 +86,8 @@ public class ReasonCellEditor extends AbstractCellEditor implements TableCellEdi
             if (dialogSelectedReasons != null) {
                 selectedReasons = String.join("\n", dialogSelectedReasons);
                 fireEditingStopped(); // Benachrichtigt JTable über die Bearbeitung
+            } else {
+                fireEditingCanceled();
             }
         });
         return button;
