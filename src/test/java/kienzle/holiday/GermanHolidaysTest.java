@@ -127,7 +127,7 @@ class GermanHolidaysTest {
     }
 
     @Test
-    void easterAndPentecostSundayAreBrandenburgOnly() {
+    void easterAndPentecostSundayAreStatutoryInBrandenburgOnly() {
         Map<LocalDate, Holiday> brandenburg = GermanHolidays.forYear(2027, GermanState.BRANDENBURG);
         assertEquals("Ostersonntag", brandenburg.get(LocalDate.of(2027, 3, 28)).getName());
         assertEquals("Pfingstsonntag", brandenburg.get(LocalDate.of(2027, 5, 16)).getName());
@@ -138,9 +138,46 @@ class GermanHolidaysTest {
             }
             Map<LocalDate, Holiday> holidays = GermanHolidays.forYear(2027, germanState);
             assertFalse(holidays.containsKey(LocalDate.of(2027, 3, 28)),
-                    "Ostersonntag must not exist in " + germanState.getCode());
+                    "Ostersonntag must not be a statutory holiday of " + germanState.getCode());
             assertFalse(holidays.containsKey(LocalDate.of(2027, 5, 16)),
-                    "Pfingstsonntag must not exist in " + germanState.getCode());
+                    "Pfingstsonntag must not be a statutory holiday of " + germanState.getCode());
+        }
+    }
+
+    @ParameterizedTest
+    // both Sundays are shown everywhere, only Brandenburg counts them as statutory holidays
+    @ValueSource(strings = {"BW", "BY", "BE", "BB", "HB", "HH", "HE", "MV", "NI", "NW", "RP", "SL", "SN", "ST", "SH", "TH"})
+    void easterAndPentecostSundayAreShownInEveryState(String code) {
+        Map<LocalDate, Holiday> displayed = GermanHolidays.displayedForYear(2027, state(code));
+
+        Holiday easterSunday = displayed.get(LocalDate.of(2027, 3, 28));
+        Holiday pentecostSunday = displayed.get(LocalDate.of(2027, 5, 16));
+        assertNotNull(easterSunday, () -> "Ostersonntag is missing in " + code);
+        assertNotNull(pentecostSunday, () -> "Pfingstsonntag is missing in " + code);
+        assertEquals("Ostersonntag", easterSunday.getName());
+        assertEquals("Pfingstsonntag", pentecostSunday.getName());
+        assertEquals(DayOfWeek.SUNDAY, LocalDate.of(2027, 3, 28).getDayOfWeek());
+        assertFalse(easterSunday.allowsGarbageCollection(), "nothing is collected on Easter Sunday");
+        assertFalse(pentecostSunday.allowsGarbageCollection(), "nothing is collected on Pentecost Sunday");
+    }
+
+    @Test
+    void anObservanceNeverReplacesAStatutoryHoliday() {
+        for (GermanState germanState : GermanState.values()) {
+            Map<LocalDate, Holiday> statutory = GermanHolidays.forYear(2027, germanState);
+            Map<LocalDate, Holiday> observances = GermanHolidays.observanceHolidaysFor(2027, germanState);
+            Map<LocalDate, Holiday> displayed = GermanHolidays.displayedForYear(2027, germanState);
+
+            statutory.forEach((date, holiday) -> {
+                Holiday shown = displayed.get(date);
+                assertNotNull(shown, () -> germanState.getCode() + " lost the statutory holiday of " + date);
+                assertEquals(holiday.getName(), shown.getName(),
+                        () -> germanState.getCode() + " replaced the statutory holiday of " + date);
+            });
+
+            long added = observances.keySet().stream().filter(date -> !statutory.containsKey(date)).count();
+            assertEquals(statutory.size() + added, displayed.size(),
+                    () -> "unexpected holidays in " + germanState.getCode());
         }
     }
 
