@@ -69,14 +69,21 @@ jobs:
       - name: Create native packages with jpackage
         shell: bash
         run: |
+          # jpackage defaults to "1.0", which would name every release artifact the same way.
+          APP_VERSION="${GITHUB_REF_NAME#v}"
+          if [[ ! "$APP_VERSION" =~ ^[0-9]+(\.[0-9]+){0,2}$ ]]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not contain a usable version: $APP_VERSION"
+            exit 1
+          fi
           IFS=',' read -ra TYPES <<< "${{ matrix.package-types }}"
           for TYPE in "${TYPES[@]}"; do
-            echo "Creating package type: $TYPE"
+            echo "Creating package type: $TYPE (version $APP_VERSION)"
             jpackage \
               --name "${{ matrix.app-name }}" \
               --input "${{ steps.find-jar.outputs.lib-dir }}" \
               --main-jar "${{ steps.find-jar.outputs.main-jar }}" \
               --main-class kienzle.calendar.Calendar \
+              --app-version "$APP_VERSION" \
               --vendor "Kienzle" \
               --description "A Garbage Collection Calendar Generator" \
               --type $TYPE \
