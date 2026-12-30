@@ -55,14 +55,14 @@ class AppConfigPathsTest {
     void linuxUsesTheXdgConfigurationDirectory() {
         AppConfigPaths paths = AppConfigPaths.resolveForTests(null, "Linux", LINUX_HOME, "/xdg/config", null);
 
-        assertEquals(Paths.get("/xdg/config/garbagecalendar"), paths.getDirectory());
+        assertEquals(Paths.get("/xdg/config/garbagecalendar").toAbsolutePath(), paths.getDirectory());
     }
 
     @Test
     void linuxFallsBackToDotConfigBelowHome() {
         AppConfigPaths paths = AppConfigPaths.resolveForTests("   ", "Linux", LINUX_HOME, null, null);
 
-        assertEquals(Paths.get(LINUX_HOME + "/.config/garbagecalendar"), paths.getDirectory());
+        assertEquals(Paths.get(LINUX_HOME + "/.config/garbagecalendar").toAbsolutePath(), paths.getDirectory());
     }
 
     @Test
@@ -85,7 +85,7 @@ class AppConfigPathsTest {
     void macUsesTheApplicationSupportDirectory() {
         AppConfigPaths paths = AppConfigPaths.resolveForTests(null, "Mac OS X", MAC_HOME, null, null);
 
-        assertEquals(Paths.get(MAC_HOME, "Library", "Application Support", "GarbageCalendar"),
+        assertEquals(Paths.get(MAC_HOME, "Library", "Application Support", "GarbageCalendar").toAbsolutePath(),
                 paths.getDirectory());
     }
 
@@ -93,7 +93,7 @@ class AppConfigPathsTest {
     void anUnknownOperatingSystemGetsADotDirectory() {
         AppConfigPaths paths = AppConfigPaths.resolveForTests(null, "SunOS", LINUX_HOME, null, null);
 
-        assertEquals(Paths.get(LINUX_HOME + "/.garbagecalendar"), paths.getDirectory());
+        assertEquals(Paths.get(LINUX_HOME + "/.garbagecalendar").toAbsolutePath(), paths.getDirectory());
     }
 
     @Test
