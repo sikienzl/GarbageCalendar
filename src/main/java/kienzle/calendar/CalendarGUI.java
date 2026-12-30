@@ -22,7 +22,6 @@ import kienzle.holiday.GermanHolidays;
 import kienzle.holiday.GermanState;
 import kienzle.holiday.OptionalHoliday;
 import kienzle.month.Month;
-import kienzle.type.GarbageType;
 import kienzle.calendar.CustomTableCellRenderer;
 
 import javax.swing.*;
@@ -37,6 +36,7 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.Year;
 import java.time.YearMonth;
@@ -58,23 +58,35 @@ public class CalendarGUI extends JFrame {
     private JTable table;
     private JLabel monthLabel;
     private JPanel optionalHolidayPanel;
-    private final Set<String> enabledOptionalHolidayKeys = new HashSet<>();
-    private final Map<String, LocalDate> appliedOptionalHolidayDates = new HashMap<>();
-    private Map<LocalDate, Holiday> holidaysMap = new HashMap<>();
-    private final Set<LocalDate> automaticHolidayDates = new HashSet<>();
-    //private Map<YearMonth, List<String>> calendarData = new HashMap<>();
-    private Map<YearMonth, Map<Integer, String>> calendarData = new HashMap<>();
+    /** Holidays currently shown, rebuilt for the selected year and federal state. */
+    private final Map<LocalDate, Holiday> holidaysMap = new HashMap<>();
+    /** Everything the user has entered, loaded once and saved after every change. */
+    private final CalendarData userData;
+    /** Alias of the reasons of {@link #userData}, used by the tables and the PDF generator. */
+    private final Map<YearMonth, Map<Integer, String>> calendarData;
+    private final CalendarDataStore calendarDataStore = new CalendarDataStore();
+    private final List<String> startupWarnings = new ArrayList<>();
+    private final Path calendarDataFile;
+    private boolean persistenceEnabled;
 
 
-    public CalendarGUI(List<GarbageCan> garbageCans) {
+    /**
+     * @param calendarDataFile file the entries of the user are read from and written to, {@code null}
+     *                         disables persistence
+     * @param garbageCanFile   configuration shown in the tool tip, may be {@code null}
+     */
+    public CalendarGUI(List<GarbageCan> garbageCans, Path calendarDataFile, Path garbageCanFile) {
         super("Kalender");
         this.garbageCans = garbageCans;
+        this.calendarDataFile = calendarDataFile;
+        this.persistenceEnabled = calendarDataFile != null;
+        this.userData = loadUserData();
+        this.calendarData = userData.getReasons();
         reasonColorMap = new HashMap<>();
         for (GarbageCan gc : garbageCans) {
             reasonColorMap.put(gc.getType().toString(), gc.getColorObject());
         }
 
-        setTitle("Kalender");
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         setSize(800, 600);
 
@@ -86,11 +98,22 @@ public class CalendarGUI extends JFrame {
         titleLabel = new JLabel("Kalender", SwingConstants.CENTER);
 
         yearComboBox = new JComboBox<>();
-        fillYearComboBox(); // Methode zum Füllen der Jahre
+        fillYearComboBox(); // offers the current years and the years of previous sessions
         yearComboBox.addActionListener(new YearSelectionListener());
 
         stateComboBox = new JComboBox<>(GermanState.values());
+        GermanState preferredState = userData.getPreferredState();
+        if (preferredState != null) {
+            // selected before the listener is attached, so a start never writes the file
+            stateComboBox.setSelectedItem(preferredState);
+        }
         stateComboBox.addActionListener(new YearSelectionListener());
+
+        titleLabel.setToolTipText(saveLocationTip(garbageCanFile));
+        if (calendarDataFile != null) {
+            // the user has to find the file his entries are kept in
+            setTitle("Kalender - " + calendarDataFile.toAbsolutePath().getParent());
+        }
 
         JPanel titlePanel = new JPanel(new FlowLayout(FlowLayout.CENTER));
         titlePanel.add(titleLabel);
@@ -164,31 +187,103 @@ public class CalendarGUI extends JFrame {
                 cardLayout.show(cardPanel, "SecondHalf");
             }
         });
+
+        showStartupWarnings();
+    }
+
+    /**
+     * Reads the entries of a previous session. A file that cannot be understood is reported and kept
+     * as it is, and saving is disabled for this run instead of overwriting data that was not read.
+     */
+    private CalendarData loadUserData() {
+        if (calendarDataFile == null) {
+            return new CalendarData();
+        }
+        try {
+            return calendarDataStore.load(calendarDataFile);
+        } catch (Exception e) {
+            persistenceEnabled = false;
+            startupWarnings.add("Die Kalenderdaten konnten nicht gelesen werden. Sie werden nicht "
+                    + "überschrieben:\n" + calendarDataFile.toAbsolutePath() + "\n" + e.getMessage());
+            return new CalendarData();
+        }
+    }
+
+    /**
+     * Saves the entries after every change. A failing save is reported once and switches the session
+     * to read only, so a full disk does not open a dialog for every edited cell.
+     */
+    private void autosaveCalendarData() {
+        if (!persistenceEnabled) {
+            return;
+        }
+        try {
+            calendarDataStore.save(calendarDataFile, userData);
+        } catch (Exception e) {
+            persistenceEnabled = false;
+            System.err.println("The calendar data could not be saved: " + e.getMessage());
+            JOptionPane.showMessageDialog(this,
+                    "Die Kalenderdaten konnten nicht gespeichert werden:\n" + e.getMessage()
+                            + "\n\nWeitere Änderungen werden in dieser Sitzung nicht mehr gespeichert.",
+                    "Fehler", JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
+    /** The only place an edit of the "Grund" column arrives. */
+    private void updateReason(LocalDate date, String reason) {
+        userData.setReason(date, reason);
+        autosaveCalendarData();
+    }
+
+    private void showStartupWarnings() {
+        if (startupWarnings.isEmpty()) {
+            return;
+        }
+        String message = String.join("\n\n", startupWarnings);
+        startupWarnings.clear();
+        // queued, so the dialog appears once the frame is visible
+        SwingUtilities.invokeLater(() -> JOptionPane.showMessageDialog(this, message, "Warnung",
+                JOptionPane.WARNING_MESSAGE));
+    }
+
+    private String saveLocationTip(Path garbageCanFile) {
+        StringBuilder tip = new StringBuilder();
+        tip.append(calendarDataFile == null
+                ? "Kalenderdaten werden nicht gespeichert"
+                : "Kalenderdaten: " + calendarDataFile.toAbsolutePath());
+        if (garbageCanFile != null) {
+            tip.append("\nMülltonnen: ").append(garbageCanFile.toAbsolutePath());
+        }
+        return tip.toString();
     }
 
     private void fillYearComboBox() {
         int currentYear = Year.now().getValue();
+
+        TreeSet<Integer> years = new TreeSet<>();
         for (int i = currentYear; i <= currentYear + 10; i++) {
-            yearComboBox.addItem(i);
+            years.add(i);
         }
-        yearComboBox.setSelectedItem(currentYear); // the current year is the preselected value
+        // a year that already has entries stays selectable
+        years.addAll(userData.getStoredYears());
+        for (int year : years) {
+            yearComboBox.addItem(year);
+        }
+
+        Integer preferredYear = userData.getPreferredYear();
+        if (preferredYear != null && years.contains(preferredYear)) {
+            yearComboBox.setSelectedItem(preferredYear);
+        } else {
+            yearComboBox.setSelectedItem(currentYear); // the current year is the preselected value
+        }
     }
 
     private void updateCalendarPanel() {
         cardPanel.removeAll();
         int selectedYear = (int) yearComboBox.getSelectedItem();
 
-        for (LocalDate date : automaticHolidayDates) {
-            holidaysMap.remove(date);
-        }
-        automaticHolidayDates.clear();
-
         GermanState state = (GermanState) stateComboBox.getSelectedItem();
-        Map<LocalDate, Holiday> statutoryHolidays = GermanHolidays.forYear(selectedYear, state);
-        holidaysMap.putAll(statutoryHolidays);
-        automaticHolidayDates.addAll(statutoryHolidays.keySet());
-
-        applyEnabledOptionalHolidays(selectedYear, state);
+        rebuildHolidays(selectedYear, state);
         updateOptionalHolidayOptions(selectedYear, state);
 
         titleLabel.setText("Kalender");
@@ -218,37 +313,17 @@ public class CalendarGUI extends JFrame {
                 data[day - 1][0] = date.getDayOfMonth(); // day of the month
                 data[day - 1][1] = date.getDayOfWeek().getDisplayName(TextStyle.SHORT, Locale.GERMAN); // weekday name
 
-                // the day to reason map of this month, created when it does not exist yet
-                Map<Integer, String> dailyReasons = calendarData.computeIfAbsent(yearMonth, k -> new HashMap<>());
+                // reading must not create an empty month, otherwise every browsed year would appear
+                // in the saved file
+                Map<Integer, String> dailyReasons = calendarData.getOrDefault(yearMonth, Map.of());
 
                 // an already assigned reason is shown in the cell
                 String reason = dailyReasons.getOrDefault(day, "");
                 data[day - 1][2] = reason;
             }
 
-            int finalMonth1 = month;
-            DefaultTableModel model = new DefaultTableModel(data, columnNames) {
-                @Override
-                public boolean isCellEditable(int row, int column) {
-                    Holiday holiday = holidaysMap.get(YearMonth.of(year, finalMonth1).atDay(row + 1));
-                    return column == 2 && (holiday == null || holiday.allowsGarbageCollection());
-                }
-
-                @Override
-                public void setValueAt(Object value, int row, int column) {
-                    super.setValueAt(value, row, column);
-
-                    if (column == 2) { // only the "Grund" column is editable
-                        YearMonth currentMonth = YearMonth.of(year, finalMonth1);
-
-                        // the map of the month always exists before a value is written
-                        Map<Integer, String> dailyReasons = calendarData.computeIfAbsent(currentMonth, k -> new HashMap<>());
-
-                        int day = row + 1; // the first row of the table is the first day of the month
-                        dailyReasons.put(day, value != null ? value.toString() : ""); // an empty cell has no reason
-                    }
-                }
-            };
+            CalendarMonthTableModel model = new CalendarMonthTableModel(data, columnNames, yearMonth,
+                    holidaysMap, this::updateReason);
 
             table = new JTable(model);
             table.setAutoResizeMode(JTable.AUTO_RESIZE_ALL_COLUMNS);
@@ -275,20 +350,6 @@ public class CalendarGUI extends JFrame {
                             popupMenu.show(monthTable, e.getX(), e.getY());
                         }
                     }
-                }
-            });
-
-            int finalMonth = month;
-            model.addTableModelListener(e -> {
-                int row = e.getFirstRow();
-                int column = e.getColumn();
-                if (column == 2) { // only the "Grund" column holds user data
-                    Object newValue = model.getValueAt(row, column);
-                    YearMonth currentMonth = YearMonth.of(year, finalMonth);
-                    Map<Integer, String> dailyReasons = calendarData.computeIfAbsent(currentMonth, k -> new HashMap<>());
-
-                    int day = row + 1; // the first row of the table is the first day of the month
-                    dailyReasons.put(day, newValue != null ? newValue.toString() : "");
                 }
             });
 
@@ -321,21 +382,26 @@ public class CalendarGUI extends JFrame {
     }
 
     /**
-     * Marks the optional holidays the user has enabled and removes the ones he has disabled again.
-     * They are not part of {@code automaticHolidayDates}, so a manual "Als Feiertag markieren" entry
-     * on the same date always wins and is never removed here.
+     * Builds the holidays that are currently visible: the statutory ones of the selected state, the
+     * regional holidays the user has enabled and his own entries, which always win. The map is
+     * rebuilt from scratch, so holidays of a previously selected state never stay behind.
      */
-    private void applyEnabledOptionalHolidays(int year, GermanState state) {
-        for (LocalDate date : appliedOptionalHolidayDates.values()) {
-            holidaysMap.remove(date);
-        }
-        appliedOptionalHolidayDates.clear();
+    private void rebuildHolidays(int year, GermanState state) {
+        holidaysMap.clear();
+        holidaysMap.putAll(GermanHolidays.forYear(year, state));
 
         for (OptionalHoliday option : GermanHolidays.optionalHolidaysFor(year, state)) {
-            if (enabledOptionalHolidayKeys.contains(option.getKey())
+            if (userData.getEnabledOptionalHolidayKeys(year, state).contains(option.getKey())
                     && !holidaysMap.containsKey(option.date())) {
                 holidaysMap.put(option.date(), option.holiday());
-                appliedOptionalHolidayDates.put(option.getKey(), option.date());
+            }
+        }
+
+        for (Map.Entry<LocalDate, String> entry : userData.getManualHolidayNames().entrySet()) {
+            LocalDate date = entry.getKey();
+            if (date.getYear() == year) {
+                holidaysMap.put(date, new Holiday(date.getDayOfMonth(),
+                        Month.values()[date.getMonthValue() - 1], year, entry.getValue()));
             }
         }
     }
@@ -349,17 +415,14 @@ public class CalendarGUI extends JFrame {
         List<OptionalHoliday> options = GermanHolidays.optionalHolidaysFor(year, state);
 
         for (OptionalHoliday option : options) {
-            JCheckBox checkBox = new JCheckBox(option.getOptionName(),
-                    enabledOptionalHolidayKeys.contains(option.getKey()));
+            Set<String> enabledKeys = userData.getEnabledOptionalHolidayKeys(year, state);
+            JCheckBox checkBox = new JCheckBox(option.getOptionName(), enabledKeys.contains(option.getKey()));
             String hint = option.scopeHint();
             checkBox.setToolTipText((hint == null || hint.isEmpty() ? "" : hint + " - ")
                     + option.date().format(DateTimeFormatter.ofPattern("dd.MM.yyyy")));
             checkBox.addActionListener(e -> {
-                if (checkBox.isSelected()) {
-                    enabledOptionalHolidayKeys.add(option.getKey());
-                } else {
-                    enabledOptionalHolidayKeys.remove(option.getKey());
-                }
+                userData.setOptionalHoliday(year, state, option.getKey(), checkBox.isSelected());
+                autosaveCalendarData();
                 updateCalendarPanel();
             });
             optionalHolidayPanel.add(checkBox);
@@ -387,6 +450,8 @@ public class CalendarGUI extends JFrame {
             Month month = Month.values()[yearMonth.getMonthValue() - 1];
             Holiday holiday = new Holiday(day, month, yearMonth.getYear(), holidayName.trim());
             holidaysMap.put(holidayDate, holiday);
+            userData.setManualHoliday(holidayDate, holidayName);
+            autosaveCalendarData();
             ((DefaultTableModel) targetTable.getModel()).fireTableRowsUpdated(row, row);
         }
     }
@@ -394,6 +459,12 @@ public class CalendarGUI extends JFrame {
     private class YearSelectionListener implements ActionListener {
         @Override
         public void actionPerformed(ActionEvent e) {
+            // The selection is a preference of the user, therefore it is saved before the panels of
+            // the new year or state are built.
+            userData.setPreferredYear((Integer) yearComboBox.getSelectedItem());
+            userData.setPreferredState((GermanState) stateComboBox.getSelectedItem());
+            autosaveCalendarData();
+
             // Reloads the statutory holidays of the selected year and state, then rebuilds both halves
             updateCalendarPanel();
         }

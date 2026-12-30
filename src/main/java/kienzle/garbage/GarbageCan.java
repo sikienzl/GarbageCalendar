@@ -18,6 +18,7 @@ package kienzle.garbage;
 
 import java.awt.Color;
 import java.io.File;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -84,6 +85,10 @@ public class GarbageCan {
     }
 
     public static void saveToXML(List<GarbageCan> garbageCans, String filename) throws Exception {
+        saveToXML(garbageCans, new File(filename).toPath());
+    }
+
+    public static void saveToXML(List<GarbageCan> garbageCans, Path file) throws Exception {
         DocumentBuilderFactory dbFactory = DocumentBuilderFactory.newInstance();
         DocumentBuilder dBuilder = dbFactory.newDocumentBuilder();
         Document doc = dBuilder.newDocument();
@@ -110,19 +115,23 @@ public class GarbageCan {
         TransformerFactory transformerFactory = TransformerFactory.newInstance();
         Transformer transformer = transformerFactory.newTransformer();
         transformer.setOutputProperty(OutputKeys.INDENT, "yes");
+        transformer.setOutputProperty(OutputKeys.ENCODING, "UTF-8");
         DOMSource source = new DOMSource(doc);
-        StreamResult result = new StreamResult(new File(filename));
+        StreamResult result = new StreamResult(file.toFile());
 
         transformer.transform(source, result);
     }
 
     public static List<GarbageCan> loadFromXML(String filename) throws Exception {
+        return loadFromXML(new File(filename).toPath());
+    }
+
+    public static List<GarbageCan> loadFromXML(Path file) throws Exception {
         List<GarbageCan> garbageCans = new ArrayList<>();
 
-        File xmlFile = new File(filename);
         DocumentBuilderFactory dbFactory = DocumentBuilderFactory.newInstance();
         DocumentBuilder dBuilder = dbFactory.newDocumentBuilder();
-        Document doc = dBuilder.parse(xmlFile);
+        Document doc = dBuilder.parse(file.toFile());
         doc.getDocumentElement().normalize();
 
         NodeList nList = doc.getElementsByTagName("GarbageCan");
@@ -139,27 +148,8 @@ public class GarbageCan {
         return garbageCans;
     }
 
-    /**
-     * Reads the garbage cans of a municipality. A missing or broken configuration never stops the
-     * application, the four typical German bins are used instead.
-     */
-    public static List<GarbageCan> loadOrDefault(String filename) {
-        File xmlFile = new File(filename);
-        if (xmlFile.isFile()) {
-            try {
-                List<GarbageCan> garbageCans = loadFromXML(filename);
-                if (!garbageCans.isEmpty()) {
-                    return garbageCans;
-                }
-                System.err.println("The configuration " + xmlFile.getAbsolutePath() + " has no garbage can, using the default bins.");
-            } catch (Exception e) {
-                System.err.println("The configuration " + xmlFile.getAbsolutePath() + " could not be read, using the default bins: " + e.getMessage());
-            }
-        }
-        return defaultGarbageCans();
-    }
-
-    private static List<GarbageCan> defaultGarbageCans() {
+    /** The bins that are collected almost everywhere in Germany, used when nothing is configured. */
+    static List<GarbageCan> defaultGarbageCans() {
         List<GarbageCan> garbageCans = new ArrayList<>();
         garbageCans.add(new GarbageCan("yellow", GarbageType.Plastikmuell));
         garbageCans.add(new GarbageCan("brown", GarbageType.Biomuell));

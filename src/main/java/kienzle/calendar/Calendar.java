@@ -15,33 +15,39 @@ package kienzle.calendar;
  * limitations under the License.
  */
 
-import java.io.File;
-import java.util.List;
+import java.nio.file.Paths;
 
-import kienzle.garbage.GarbageCan;
+import javax.swing.SwingUtilities;
+
+import kienzle.config.AppConfigPaths;
+import kienzle.garbage.GarbageCanConfig;
 
 public class Calendar {
 
     /**
-     * Configuration of the garbage cans collected by a municipality. It is read from the current
-     * working directory, so an installed application can be adjusted without changing the code.
+     * Name of the configuration file the releases before 1.2.0 kept in the working directory. An
+     * existing file of that kind is migrated into the configuration directory of the user.
      */
-    private static final String GARBAGE_CAN_CONFIG = "garbageCans.xml";
+    private static final String LEGACY_GARBAGE_CAN_CONFIG = "garbageCans.xml";
 
     public static void main(String[] args) {
-        List<GarbageCan> garbageCans = GarbageCan.loadOrDefault(GARBAGE_CAN_CONFIG);
+        SwingUtilities.invokeLater(Calendar::startApplication);
+    }
 
-        // A missing configuration is created, an existing one is never overwritten.
-        if (!new File(GARBAGE_CAN_CONFIG).isFile()) {
-            try {
-                GarbageCan.saveToXML(garbageCans, GARBAGE_CAN_CONFIG);
-            } catch (Exception e) {
-                System.err.println("The configuration " + GARBAGE_CAN_CONFIG + " could not be written: " + e.getMessage());
-            }
+    private static void startApplication() {
+        // The working directory of a launcher is unknown, so all user data lives in the configuration
+        // directory of the current user.
+        AppConfigPaths paths = AppConfigPaths.resolve();
+
+        GarbageCanConfig.LoadResult config = GarbageCanConfig.loadOrCreate(paths.getGarbageCanFile(),
+                Paths.get(LEGACY_GARBAGE_CAN_CONFIG));
+        for (String warning : config.warnings()) {
+            System.err.println(warning);
         }
 
         try {
-            CalendarGUI calendarGUI = new CalendarGUI(garbageCans);
+            CalendarGUI calendarGUI = new CalendarGUI(config.garbageCans(), paths.getCalendarDataFile(),
+                    config.activeFile());
             calendarGUI.setVisible(true);
         } catch (Exception e) {
             e.printStackTrace();

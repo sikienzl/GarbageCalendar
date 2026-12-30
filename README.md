@@ -21,13 +21,15 @@
 - **Manual public holiday configuration** for local exceptions such as the Augsburger Friedensfest
 - **Optional regional holidays** offered as a check box when the state is selected, e.g. the
   Augsburger Friedensfest or Mariä Himmelfahrt in parts of Bavaria
+- **Automatic save** - every entry, every ticked holiday and the last selected year and state are
+  stored immediately, a save button is not needed
+- **Platform specific data directory** so the entries survive regardless of where the application
+  is started from
 
 ### Export Options
 - **PDF export** (grayscale version available)
 
 ### Upcoming Features (Planned)
-- Autosave functionality
-- Dedicated save button
 - Color PDF export option
 
 ## 📦 Installation
@@ -69,9 +71,28 @@ file offers them as a check box, and anything else can be entered with the conte
 Heiligabend is not a statutory holiday, but it is listed with `allowsGarbageCollection=true` because
 no waste is collected there.
 
-The garbage cans of a municipality are configured in `garbageCans.xml` next to the application. On
-the first start the file is created with the four typical bins (yellow, brown, black, blue) and it
-is never overwritten afterwards.
+## 💾 Where the data is stored
+
+The application keeps two files in the configuration directory of the current user:
+
+| File | Content |
+| --- | --- |
+| `garbageCans.xml` | the waste bins of a municipality, created with the four typical German bins on the first start |
+| `calendar-data.xml` | the reasons of the "Grund" column, the manually entered holidays, the ticked regional holidays and the last selected year and state |
+
+| Operating system | Directory |
+| --- | --- |
+| Linux | `~/.config/garbagecalendar` (or `$XDG_CONFIG_HOME/garbagecalendar`) |
+| Windows | `%APPDATA%\GarbageCalendar` |
+| macOS | `~/Library/Application Support/GarbageCalendar` |
+
+An own directory can be selected with `-Dgarbagecalendar.dir=/path/to/directory`.
+
+`garbageCans.xml` is never overwritten automatically: a broken file is reported and the four typical
+bins are used instead, so a typing error can be repaired by hand. A `garbageCans.xml` that still
+lies in the working directory of the application - the location used before version 1.2.0 - is
+copied into the configuration directory once and kept where it is. `calendar-data.xml` is written
+through a temporary file and moved afterwards, and a file that cannot be read is never replaced.
 
 ## 🧪 Testing
 `./gradlew test` runs the regression suite, which pins the parts that are easy to get wrong and
@@ -81,7 +102,11 @@ impossible to see in the GUI:
 - the officially published number of statutory holidays of each of the 16 federal states
 - weekday rules such as Buß- und Bettag, and the states a holiday is restricted to
 - the encoding of the "Grund" column, so a re-opened reason dialog cannot lose an entry
-- writing and reading `garbageCans.xml`
+- writing and reading `garbageCans.xml`, including the migration of an old file and a broken file
+- the data directory of every operating system, so no launcher can move the data by accident
+- writing and reading `calendar-data.xml`, so umlauts, line breaks and deleted entries survive
+- the editability of a month table, so a holiday without waste collection cannot be edited and every
+  real edit triggers exactly one save
 
 ## 🤝 Support & Donations
 For questions or support, contact: <sikienzl.github@t-online.de>
