@@ -25,6 +25,8 @@
   stored immediately, a save button is not needed
 - **Platform specific data directory** so the entries survive regardless of where the application
   is started from
+- **Single instance** - a second window refuses to start, because both windows would write the same
+  file
 
 ### Export Options
 - **PDF export** (grayscale version available)
@@ -73,12 +75,13 @@ no waste is collected there.
 
 ## 💾 Where the data is stored
 
-The application keeps two files in the configuration directory of the current user:
+The application keeps these files in the configuration directory of the current user:
 
 | File | Content |
 | --- | --- |
 | `garbageCans.xml` | the waste bins of a municipality, created with the four typical German bins on the first start |
 | `calendar-data.xml` | the reasons of the "Grund" column, the manually entered holidays, the ticked regional holidays and the last selected year and state |
+| `application.lock` | marks that the application is running, empty and managed by the operating system |
 
 | Operating system | Directory |
 | --- | --- |
@@ -87,6 +90,11 @@ The application keeps two files in the configuration directory of the current us
 | macOS | `~/Library/Application Support/GarbageCalendar` |
 
 An own directory can be selected with `-Dgarbagecalendar.dir=/path/to/directory`.
+
+`application.lock` belongs to the running instance and is released by the operating system as soon as
+the process ends, so a lock of a crashed instance never has to be removed by hand. While the file is
+locked, a second instance shows a message instead of opening a window - without that rule the second
+window would overwrite the entries of the first one, because every change is saved immediately.
 
 `garbageCans.xml` is never overwritten automatically: a broken file is reported and the four typical
 bins are used instead, so a typing error can be repaired by hand. A `garbageCans.xml` that still
@@ -107,6 +115,7 @@ impossible to see in the GUI:
 - writing and reading `calendar-data.xml`, so umlauts, line breaks and deleted entries survive
 - the editability of a month table, so a holiday without waste collection cannot be edited and every
   real edit triggers exactly one save
+- the lock of the running instance, so a second window is noticed instead of overwriting the entries
 
 ## 🤝 Support & Donations
 For questions or support, contact: <sikienzl.github@t-online.de>

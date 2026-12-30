@@ -15,11 +15,14 @@ package kienzle.calendar;
  * limitations under the License.
  */
 
+import java.nio.file.Path;
 import java.nio.file.Paths;
 
+import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
 
 import kienzle.config.AppConfigPaths;
+import kienzle.config.ApplicationLock;
 import kienzle.garbage.GarbageCanConfig;
 
 public class Calendar {
@@ -30,6 +33,13 @@ public class Calendar {
      */
     private static final String LEGACY_GARBAGE_CAN_CONFIG = "garbageCans.xml";
 
+    /**
+     * Held as long as the application runs. Every change is written immediately, so a second instance
+     * would overwrite the entries of this one. The reference also keeps the lock alive, the operating
+     * system releases it as soon as the process ends.
+     */
+    private static ApplicationLock applicationLock;
+
     public static void main(String[] args) {
         SwingUtilities.invokeLater(Calendar::startApplication);
     }
@@ -38,6 +48,19 @@ public class Calendar {
         // The working directory of a launcher is unknown, so all user data lives in the configuration
         // directory of the current user.
         AppConfigPaths paths = AppConfigPaths.resolve();
+
+        ApplicationLock.Result lockResult = ApplicationLock.tryAcquire(paths.getDirectory());
+        if (lockResult.status() == ApplicationLock.Status.ALREADY_RUNNING) {
+            showAlreadyRunningMessage(paths.getCalendarDataFile());
+            return;
+        }
+        if (lockResult.status() == ApplicationLock.Status.NOT_LOCKABLE) {
+            System.err.println("The lock " + lockResult.lockFile()
+                    + " could not be created, a second instance of the calendar is not detected.");
+        } else {
+            applicationLock = lockResult.lock();
+            Runtime.getRuntime().addShutdownHook(new Thread(applicationLock::close));
+        }
 
         GarbageCanConfig.LoadResult config = GarbageCanConfig.loadOrCreate(paths.getGarbageCanFile(),
                 Paths.get(LEGACY_GARBAGE_CAN_CONFIG));
@@ -52,5 +75,20 @@ public class Calendar {
         } catch (Exception e) {
             e.printStackTrace();
         }
+    }
+
+    /**
+     * A second window is refused instead of writing the same file twice, so the reason has to be
+     * explained to the user.
+     */
+    private static void showAlreadyRunningMessage(Path calendarDataFile) {
+        // also written to the console, because a launcher of a desktop session gives no feedback at all
+        System.err.println("The calendar is already running, the entries of that instance would be "
+                + "overwritten: " + calendarDataFile);
+        JOptionPane.showMessageDialog(null,
+                "Der Müllkalender läuft bereits in einem anderen Fenster.\n\n"
+                        + "Beide Fenster würden dieselbe Datei schreiben:\n" + calendarDataFile + "\n\n"
+                        + "Bitte schließen Sie zuerst das andere Fenster.",
+                "Anwendung bereits geöffnet", JOptionPane.WARNING_MESSAGE);
     }
 }
