@@ -249,13 +249,25 @@ public class CalendarPDFGenerator {
             Color binColor = style == PdfStyle.COLOR && reasonColors != null
                     ? reasonColors.get(garbageType.toString())
                     : null;
-            return binColor != null ? binColor : COLLECTION_COLOR;
+            return binColor != null ? softenForPrint(binColor) : COLLECTION_COLOR;
         }
 
         if (ReasonEncoder.hasSpecial(rawReason)) {
             return SPECIAL_COLOR;
         }
         return Color.WHITE;
+    }
+
+    /**
+     * Colour of a waste bin as it is printed. A pure yellow floods the page and a pure black turns
+     * the row into a bar, so the saturation is capped and very dark bins are lifted to a dark gray.
+     * The hue stays recognisable, only the harshness of the configured colour is reduced.
+     */
+    static Color softenForPrint(Color color) {
+        float[] hsb = Color.RGBtoHSB(color.getRed(), color.getGreen(), color.getBlue(), null);
+        float saturation = Math.min(hsb[1], 0.45f);
+        float brightness = hsb[2] < 0.35f ? 0.45f : hsb[2];
+        return Color.getHSBColor(hsb[0], saturation, brightness);
     }
 
     /**
