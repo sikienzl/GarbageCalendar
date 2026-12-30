@@ -31,6 +31,10 @@
 - Color PDF export option
 
 ## 📦 Installation
+
+Ready installers are available on the [releases page](https://github.com/sikienzl/GarbageCalendar/releases)
+(deb, rpm, dmg, pkg, msi, exe). To build the application yourself:
+
 1. Clone the repository:
    ```bash
    git clone https://github.com/sikienzl/GarbageCalendar.git
