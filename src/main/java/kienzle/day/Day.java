@@ -61,7 +61,7 @@ public class Day {
         LocalDate date = LocalDate.of(year, month, day);
         DayOfWeek dayOfWeek = date.getDayOfWeek();
 
-    // Umwandlung von DayOfWeek in Weekday
+    // DayOfWeek mapped to the German weekday names
         switch (dayOfWeek) {
             case MONDAY:
                 return Weekday.MO;

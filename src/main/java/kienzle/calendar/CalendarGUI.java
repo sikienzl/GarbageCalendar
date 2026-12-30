@@ -102,13 +102,13 @@ public class CalendarGUI extends JFrame {
             JFileChooser fileChooser = new JFileChooser();
             fileChooser.setDialogTitle("Speichern als PDF");
 
-            // Setzt einen Filter für PDF-Dateien
+            // restricts the chooser to PDF files
             FileNameExtensionFilter filter = new FileNameExtensionFilter("PDF-Dateien (*.pdf)", "pdf");
             fileChooser.setFileFilter(filter);
 
             if (fileChooser.showSaveDialog(this) == JFileChooser.APPROVE_OPTION) {
                 File selectedFile = fileChooser.getSelectedFile();
-                // Fügt ".pdf" hinzu, wenn der Benutzer keine Endung eingegeben hat
+                // appends ".pdf" when the user did not enter an extension
                 if (!selectedFile.getName().endsWith(".pdf")) {
                     selectedFile = new File(selectedFile.getAbsolutePath() + ".pdf");
                 }
@@ -145,7 +145,7 @@ public class CalendarGUI extends JFrame {
         cardLayout = new CardLayout();
         cardPanel = new JPanel(cardLayout);
 
-        updateCalendarPanel(); // Kalenderpanel zum ersten Mal erstellen
+        updateCalendarPanel(); // builds both calendar panels for the first time
 
         mainPanel.add(cardPanel, BorderLayout.CENTER);
 
@@ -171,7 +171,7 @@ public class CalendarGUI extends JFrame {
         for (int i = currentYear; i <= currentYear + 10; i++) {
             yearComboBox.addItem(i);
         }
-        yearComboBox.setSelectedItem(currentYear); // Das aktuelle Jahr als Standardwert setzen
+        yearComboBox.setSelectedItem(currentYear); // the current year is the preselected value
     }
 
     private void updateCalendarPanel() {
@@ -204,7 +204,7 @@ public class CalendarGUI extends JFrame {
     }
 
     private JPanel createCalendarPanel(int year, int startMonth, int endMonth) {
-        JPanel panel = new JPanel(new GridLayout(1, endMonth - startMonth + 1)); // Eine Zeile, eine Spalte pro Monat
+        JPanel panel = new JPanel(new GridLayout(1, endMonth - startMonth + 1)); // one row, one column per month
 
         String[] columnNames = {"Tag", "Wochentag", "Grund"};
 
@@ -215,13 +215,13 @@ public class CalendarGUI extends JFrame {
 
             for (int day = 1; day <= daysInMonth; day++) {
                 LocalDate date = yearMonth.atDay(day);
-                data[day - 1][0] = date.getDayOfMonth(); // Tag (Nummer)
-                data[day - 1][1] = date.getDayOfWeek().getDisplayName(TextStyle.SHORT, Locale.GERMAN); // Wochentag (Text)
+                data[day - 1][0] = date.getDayOfMonth(); // day of the month
+                data[day - 1][1] = date.getDayOfWeek().getDisplayName(TextStyle.SHORT, Locale.GERMAN); // weekday name
 
-                // Hole oder erstelle die Map von Tagen zu Gründen für diesen Monat
+                // the day to reason map of this month, created when it does not exist yet
                 Map<Integer, String> dailyReasons = calendarData.computeIfAbsent(yearMonth, k -> new HashMap<>());
 
-                // Wenn der Tag einen Grund hat, weise diesen zu
+                // an already assigned reason is shown in the cell
                 String reason = dailyReasons.getOrDefault(day, "");
                 data[day - 1][2] = reason;
             }
@@ -238,15 +238,14 @@ public class CalendarGUI extends JFrame {
                 public void setValueAt(Object value, int row, int column) {
                     super.setValueAt(value, row, column);
 
-                    if (column == 2) { // Nur die "Grund"-Spalte ist editierbar
+                    if (column == 2) { // only the "Grund" column is editable
                         YearMonth currentMonth = YearMonth.of(year, finalMonth1);
 
-                        // Stelle sicher, dass die Map für den Monat existiert
+                        // the map of the month always exists before a value is written
                         Map<Integer, String> dailyReasons = calendarData.computeIfAbsent(currentMonth, k -> new HashMap<>());
 
-                        // Den geänderten Wert speichern
-                        int day = row + 1; // Der Tag ist die Zeilen-Nummer + 1 (da Zeilen bei 0 beginnen)
-                        dailyReasons.put(day, value != null ? value.toString() : "");  // Verhindert Null-Werte
+                        int day = row + 1; // the first row of the table is the first day of the month
+                        dailyReasons.put(day, value != null ? value.toString() : ""); // an empty cell has no reason
                     }
                 }
             };
@@ -283,15 +282,13 @@ public class CalendarGUI extends JFrame {
             model.addTableModelListener(e -> {
                 int row = e.getFirstRow();
                 int column = e.getColumn();
-                if (column == 2) { // Nur bei der "Grund"-Spalte
+                if (column == 2) { // only the "Grund" column holds user data
                     Object newValue = model.getValueAt(row, column);
                     YearMonth currentMonth = YearMonth.of(year, finalMonth);
                     Map<Integer, String> dailyReasons = calendarData.computeIfAbsent(currentMonth, k -> new HashMap<>());
 
-                    // Den neuen Wert in die Map setzen
-                    int day = row + 1; // Der Tag ist die Zeilen-Nummer + 1
+                    int day = row + 1; // the first row of the table is the first day of the month
                     dailyReasons.put(day, newValue != null ? newValue.toString() : "");
-                    System.out.println("DEBUG: Gründe-Map nach Änderung: " + dailyReasons + " Year: " + year + " month: " + finalMonth + " row: " + row + " column " + column);
                 }
             });
 
@@ -392,23 +389,6 @@ public class CalendarGUI extends JFrame {
             holidaysMap.put(holidayDate, holiday);
             ((DefaultTableModel) targetTable.getModel()).fireTableRowsUpdated(row, row);
         }
-    }
-
-    private void setHolidayRowReadOnly(int row) {
-        // Loop through all columns in the selected row and set their background color to light gray.
-        for (int column = 0; column < table.getColumnCount(); column++) {
-            Component c = table.getCellRenderer(row, column).getTableCellRendererComponent(
-                    table, table.getValueAt(row, column), false, false, row, column);
-            c.setBackground(Color.LIGHT_GRAY); // Set background color for the row
-        }
-
-        // Disable editing for this row by setting the cell editor to null
-        for (int column = 0; column < table.getColumnCount(); column++) {
-            table.getColumnModel().getColumn(column).setCellEditor(null);
-        }
-
-        // Refresh the table to reflect changes
-        table.repaint();
     }
 
     private class YearSelectionListener implements ActionListener {

@@ -13,7 +13,7 @@ jobs:
           - os: ubuntu-latest
             artifact-name: linux-packages
             package-types: 'deb,rpm'
-            jpackage-opts: "--linux-package-name garbagecalendar --linux-shortcut --verbose"
+            jpackage-opts: "--linux-package-name garbagecalendar --linux-shortcut --icon src/main/resources/icon.png --verbose"
             app-name: "GarbageCalendar"
           - os: macos-latest
             artifact-name: macos-packages
@@ -39,31 +39,32 @@ jobs:
           distribution: 'temurin'
 
       - name: Setup Gradle
-        uses: gradle/gradle-build-action@v2
+        uses: gradle/actions/setup-gradle@v4
 
       - name: Make gradlew executable (Unix)
         if: runner.os != 'Windows'
         run: chmod +x gradlew
 
       - name: Build project
-        run: ./gradlew build --no-daemon --stacktrace
+        run: ./gradlew build installDist --no-daemon --stacktrace
 
       - name: Find main JAR
         id: find-jar
         shell: bash
         run: |
-          JAR_FILE=$(ls build/libs/*.jar | grep -v plain | head -n 1)
+          # installDist collects the application JAR and every runtime dependency (PDFBox, ...)
+          # in one directory, which is exactly what jpackage expects as its input.
+          LIB_DIR=build/install/GarbageCalendar/lib
+          JAR_FILE=$(ls "$LIB_DIR"/GarbageCalendar-*.jar 2>/dev/null | head -n 1)
           if [ -z "$JAR_FILE" ]; then
-            echo "::error::No JAR file found in build/libs/"
+            echo "::error::No application JAR file found in $LIB_DIR"
             exit 1
           fi
           JAR_FILENAME=$(basename "$JAR_FILE")
           echo "main-jar=$JAR_FILENAME" >> $GITHUB_OUTPUT
           echo "main-jar-path=$JAR_FILE" >> $GITHUB_OUTPUT
+          echo "lib-dir=$LIB_DIR" >> $GITHUB_OUTPUT
           echo "Found JAR: $JAR_FILENAME"
-
-      - name: Create package directory
-        run: mkdir -p build/jpackage
 
       - name: Create native packages with jpackage
         shell: bash
@@ -73,9 +74,11 @@ jobs:
             echo "Creating package type: $TYPE"
             jpackage \
               --name "${{ matrix.app-name }}" \
-              --input build/libs/ \
-              --main-jar ${{ steps.find-jar.outputs.main-jar }} \
-              --main-class garbagecalendar.Main \
+              --input "${{ steps.find-jar.outputs.lib-dir }}" \
+              --main-jar "${{ steps.find-jar.outputs.main-jar }}" \
+              --main-class kienzle.calendar.Calendar \
+              --vendor "Kienzle" \
+              --description "A Garbage Collection Calendar Generator" \
               --type $TYPE \
               ${{ matrix.jpackage-opts }} \
               --dest build/jpackage/

@@ -15,73 +15,36 @@ package kienzle.calendar;
  * limitations under the License.
  */
 
-import java.util.ArrayList;
+import java.io.File;
 import java.util.List;
 
 import kienzle.garbage.GarbageCan;
-import kienzle.garbage.GarbageCanDay;
-import kienzle.holiday.Holiday;
-import kienzle.month.Month;
-import kienzle.tui.Tui;
-import kienzle.type.*;
 
 public class Calendar {
+
+    /**
+     * Configuration of the garbage cans collected by a municipality. It is read from the current
+     * working directory, so an installed application can be adjusted without changing the code.
+     */
+    private static final String GARBAGE_CAN_CONFIG = "garbageCans.xml";
+
     public static void main(String[] args) {
-        Holiday neujahr = new Holiday(1, Month.JANUAR, 2024, "Neujahr");
-        Holiday weihnachten = new Holiday(24, Month.DEZEMBER, 2024, "Heilig Abend");
-        Holiday silvester = new Holiday(31, Month.DEZEMBER, 2024, "Silvester");
+        List<GarbageCan> garbageCans = GarbageCan.loadOrDefault(GARBAGE_CAN_CONFIG);
 
-        System.out.println(neujahr);
-        System.out.println(weihnachten);
-        System.out.println(silvester);
-
-        GarbageCan yellowGarbageCan = new GarbageCan();
-        String yellowColourString = "yellow";
-        yellowGarbageCan.setColour(yellowColourString);
-        yellowGarbageCan.setType(GarbageType.Plastikmuell);
-
-        GarbageCanDay day_plastikmuell_1 = new GarbageCanDay(2, Month.APRIL, 2024, yellowGarbageCan);
-        
-        GarbageCan brownGarbageCan = new GarbageCan();
-        String brownColourString = "brown";
-        brownGarbageCan.setColour(brownColourString);
-        brownGarbageCan.setType(GarbageType.Biomuell);
-
-        GarbageCan blackGarbageCan = new GarbageCan();
-        String blackColourString = "black";
-        blackGarbageCan.setColour(blackColourString);
-        blackGarbageCan.setType(GarbageType.Restmuell);
-
-        GarbageCan blueGarbageCan = new GarbageCan();
-        String blueColourString = "blue";
-        blueGarbageCan.setColour(blueColourString);
-        blueGarbageCan.setType(GarbageType.Papiermuell);
-        
-        GarbageCanDay day_biomuell_1 = new GarbageCanDay(4, Month.MAI, 2024, brownGarbageCan);
-
-        System.out.println(day_plastikmuell_1);
-        System.out.println(day_biomuell_1);
-
-        Tui tui = new Tui();
-
-        tui.print_grid();
+        // A missing configuration is created, an existing one is never overwritten.
+        if (!new File(GARBAGE_CAN_CONFIG).isFile()) {
+            try {
+                GarbageCan.saveToXML(garbageCans, GARBAGE_CAN_CONFIG);
+            } catch (Exception e) {
+                System.err.println("The configuration " + GARBAGE_CAN_CONFIG + " could not be written: " + e.getMessage());
+            }
+        }
 
         try {
-            List<GarbageCan> garbageCans = new ArrayList<>();
-            garbageCans.add(yellowGarbageCan);
-            garbageCans.add(brownGarbageCan);
-            garbageCans.add(blackGarbageCan);
-            garbageCans.add(blueGarbageCan);
-            GarbageCan.saveToXML(garbageCans, "garbageCans.xml");
             CalendarGUI calendarGUI = new CalendarGUI(garbageCans);
-        calendarGUI.setVisible(true);
-            
+            calendarGUI.setVisible(true);
         } catch (Exception e) {
             e.printStackTrace();
         }
-        
-
     }
-
-   
 }

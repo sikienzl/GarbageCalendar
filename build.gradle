@@ -14,11 +14,29 @@ repositories {
 dependencies {
     implementation 'org.apache.pdfbox:pdfbox:3.0.6'
     implementation 'org.apache.pdfbox:fontbox:3.0.6'
+
+    testImplementation platform('org.junit:junit-bom:5.11.4')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
 java {
     sourceCompatibility = '17'
     targetCompatibility = '17'
+}
+
+test {
+    useJUnitPlatform()
+    testLogging {
+        events 'failed'
+        exceptionFormat = 'full'
+    }
+}
+
+// The sources and the holiday resources contain umlauts, so the encoding must not depend on the
+// platform default (Windows would otherwise decode them as Cp1252).
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
 }
 
 application {
@@ -49,7 +67,6 @@ runtime {
                 // Linux specific
                 "--linux-package-name", "garbagecalendar",
                 "--linux-deb-maintainer", "Siegfried Kienzle <sikienzl.github@t-online.de>",
-                "--icon", "src/main/resources/icon.png",
 
                 // Windows
                 "--win-menu",
@@ -58,5 +75,10 @@ runtime {
                 // Mac
                 "--mac-package-identifier", "com.kienzle.calendar"
         ]
+
+        // jpackage only accepts a png icon on Linux, it needs .ico on Windows and .icns on macOS.
+        if (org.gradle.internal.os.OperatingSystem.current().isLinux()) {
+            installerOptions += ["--icon", "src/main/resources/icon.png"]
+        }
     }
 }

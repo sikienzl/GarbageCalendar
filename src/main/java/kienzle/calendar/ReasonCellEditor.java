@@ -47,12 +47,12 @@ public class ReasonCellEditor extends AbstractCellEditor implements TableCellEdi
 
     @Override
     public Object getCellEditorValue() {
-        return selectedReasons; // Gibt die zuletzt ausgewählten Gründe zurück
+        return selectedReasons; // the reasons that were selected last
     }
 
     @Override
     public Component getTableCellEditorComponent(JTable table, Object value, boolean isSelected, int row, int column) {
-        // Setzt die ausgewählten Gründe als den aktuellen Wert der Zelle
+        // the current value of the cell becomes the preselection of the dialog
         if (value != null) {
             selectedReasons = (String) value;
         } else {
@@ -75,17 +75,17 @@ public class ReasonCellEditor extends AbstractCellEditor implements TableCellEdi
 
         button.addActionListener(e -> {
             Holiday holiday = holidays.get(yearMonth.atDay(row + 1));
-             // Erzeugt den Dialog und wartet auf die Benutzeraktion
+            // opens the dialog and waits for the user
             ReasonSelectionDialog dialog = new ReasonSelectionDialog(
                     parentFrame, reasons, isSunday && (holiday == null || !holiday.allowsGarbageCollection()),
                     holiday == null ? null : holiday.getName(), selectedReasons);
             dialog.setVisible(true);
 
-            // Überprüft, ob Benutzer eine Auswahl getroffen hat
+            // null means that the dialog was cancelled
             List<String> dialogSelectedReasons = dialog.getSelectedReasons();
             if (dialogSelectedReasons != null) {
                 selectedReasons = String.join("\n", dialogSelectedReasons);
-                fireEditingStopped(); // Benachrichtigt JTable über die Bearbeitung
+                fireEditingStopped(); // tells the JTable that editing finished
             } else {
                 fireEditingCanceled();
             }

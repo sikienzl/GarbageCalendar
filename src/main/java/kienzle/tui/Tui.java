@@ -28,13 +28,13 @@ public class Tui {
 
         String[][] calendar = new String[32][6];
         
-        // Monatsnamen in die erste Zeile einfügen
+        // the month names in the first row
         String[] monthNames = {"Januar", "Februar", "März", "April", "Mai", "Juni"};
         for (int monthCounter = 0; monthCounter < 6; monthCounter++) {
             calendar[0][monthCounter] = monthNames[monthCounter];
         }
 
-        // Tage einfügen
+        // the days of every month
         for (int monthCounter = 0; monthCounter < 6; monthCounter++) {
             YearMonth yearMonth = YearMonth.of(2024, monthCounter + 1);
             DateTimeFormatter formatter = DateTimeFormatter.ofPattern("dd");
@@ -47,7 +47,7 @@ public class Tui {
             }
         }
 
-        // Kalender ausgeben
+        // print the grid
         for (int row = 0; row < 32; row++) {
             for (int col = 0; col < 6; col++) {
                 if (calendar[row][col] != null) {

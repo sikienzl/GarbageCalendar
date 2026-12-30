@@ -20,6 +20,7 @@ import java.awt.Color;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.transform.OutputKeys;
@@ -60,22 +61,25 @@ public class GarbageCan {
         return type;
     }
 
+    /**
+     * Cell colour of the calendar. An unknown or missing colour falls back to white so that the
+     * text of the cell stays readable.
+     */
     public Color getColorObject() {
-        try {
-            switch (this.colour.toLowerCase()) {
-                case "yellow":
-                    return Color.YELLOW;
-                case "blue":
-                    return new Color(0, 0, 255); // RGB für Blau
-                case "brown":
-                    return new Color(139, 69, 19);
-                case "black":
-                    return Color.BLACK;
-                default:
-                    return Color.WHITE; // Standardfarbe, wenn die Farbe ungültig ist
-            }
-        } catch (NumberFormatException e) {
-            return Color.WHITE; // Standardfarbe, wenn die Farbe ungültig ist
+        if (this.colour == null) {
+            return Color.WHITE;
+        }
+        switch (this.colour.toLowerCase(Locale.ROOT)) {
+            case "yellow":
+                return Color.YELLOW;
+            case "blue":
+                return new Color(0, 0, 255);
+            case "brown":
+                return new Color(139, 69, 19);
+            case "black":
+                return Color.BLACK;
+            default:
+                return Color.WHITE;
         }
     }
 
@@ -132,6 +136,35 @@ public class GarbageCan {
             garbageCans.add(new GarbageCan(colour, type));
         }
 
+        return garbageCans;
+    }
+
+    /**
+     * Reads the garbage cans of a municipality. A missing or broken configuration never stops the
+     * application, the four typical German bins are used instead.
+     */
+    public static List<GarbageCan> loadOrDefault(String filename) {
+        File xmlFile = new File(filename);
+        if (xmlFile.isFile()) {
+            try {
+                List<GarbageCan> garbageCans = loadFromXML(filename);
+                if (!garbageCans.isEmpty()) {
+                    return garbageCans;
+                }
+                System.err.println("The configuration " + xmlFile.getAbsolutePath() + " has no garbage can, using the default bins.");
+            } catch (Exception e) {
+                System.err.println("The configuration " + xmlFile.getAbsolutePath() + " could not be read, using the default bins: " + e.getMessage());
+            }
+        }
+        return defaultGarbageCans();
+    }
+
+    private static List<GarbageCan> defaultGarbageCans() {
+        List<GarbageCan> garbageCans = new ArrayList<>();
+        garbageCans.add(new GarbageCan("yellow", GarbageType.Plastikmuell));
+        garbageCans.add(new GarbageCan("brown", GarbageType.Biomuell));
+        garbageCans.add(new GarbageCan("black", GarbageType.Restmuell));
+        garbageCans.add(new GarbageCan("blue", GarbageType.Papiermuell));
         return garbageCans;
     }
 }

@@ -20,17 +20,15 @@ public class CalendarPDFGenerator {
 
     public void generatePDF(File file, int year, Map<YearMonth, Map<Integer, String>> calendarData, Map<LocalDate, Holiday> holidaysMap) throws IOException {
         try (PDDocument document = new PDDocument()) {
-            // Erste Seite: Januar - Juni
+            // first page: January - June
             PDRectangle landscape = new PDRectangle(PDRectangle.A4.getHeight(), PDRectangle.A4.getWidth());
             PDPage page1 = new PDPage(landscape);
             document.addPage(page1);
-            // Die Methode wird jetzt mit der Map<YearMonth, Map<Integer, String>> aufgerufen
             addCalendarToPage(document, page1, year, 1, 6, calendarData, holidaysMap);
 
-            // Zweite Seite: Juli - Dezember
+            // second page: July - December
             PDPage page2 = new PDPage(landscape);
             document.addPage(page2);
-            // Auch hier die angepasste Map verwenden
             addCalendarToPage(document, page2, year, 7, 12, calendarData, holidaysMap);
 
             document.save(file);
@@ -59,30 +57,30 @@ public class CalendarPDFGenerator {
     private void addCalendarToPage(PDDocument document, PDPage page, int year, int startMonth, int endMonth,
                                    Map<YearMonth, Map<Integer, String>> calendarData, Map<LocalDate, Holiday> holidaysMap) throws IOException {
         try (PDPageContentStream contentStream = new PDPageContentStream(document, page)) {
-            // Header mit Jahr
+            // header with the year
             contentStream.setFont(FONT_BOLD, 18);
             contentStream.beginText();
             contentStream.newLineAtOffset(300, 550);
             contentStream.showText("Kalender " + year);
             contentStream.endText();
 
-            // Tabellenparameter
+            // table geometry
             int columns = endMonth - startMonth + 1;
-            float tableWidth = page.getMediaBox().getWidth() - 100; // Seitenbreite minus Rand
-            float tableHeight = 400; // Höhe des Kalenders
-            float cellWidth = tableWidth / columns; // Breite einer Zelle (pro Monat)
-            float cellHeight = 15; // Höhe einer Tageszelle
-            float startX = 50; // Startpunkt X
-            float startY = 500; // Startpunkt Y
+            float tableWidth = page.getMediaBox().getWidth() - 100; // page width minus the margin
+            float tableHeight = 400; // height of the calendar
+            float cellWidth = tableWidth / columns; // width of one month column
+            float cellHeight = 15; // height of one day row
+            float startX = 50; // left edge of the table
+            float startY = 500; // top edge of the table
 
-            // Zeichnen der Tabelle und Befüllen mit Text
+            // draw the table and fill it with text
             for (int month = startMonth; month <= endMonth; month++) {
                 YearMonth yearMonth = YearMonth.of(year, month);
 
-                // Holen Sie sich die Gründe für den Monat aus der Map
+                // the reasons of the month, empty when the month was never edited
                 Map<Integer, String> reasonsMap = calendarData.get(yearMonth);
 
-                // Monatsnamen oben schreiben
+                // the month name above the column
                 float monthStartX = startX + (month - startMonth) * cellWidth;
                 contentStream.setFont(FONT_BOLD, 14);
                 contentStream.beginText();
@@ -90,24 +88,24 @@ public class CalendarPDFGenerator {
                 contentStream.showText(yearMonth.getMonth().getDisplayName(TextStyle.FULL, Locale.GERMAN).toString());
                 contentStream.endText();
 
-                // Zeichnen der Spalten (Tage)
+                // the day rows of the month
                 contentStream.setFont(FONT_REGULAR, 8);
 
-                contentStream.moveTo(monthStartX, startY - 15); // Startpunkt der Linie
-                contentStream.lineTo(monthStartX + cellWidth, startY - 15); // Endpunkt der Linie
+                contentStream.moveTo(monthStartX, startY - 15); // start of the line
+                contentStream.lineTo(monthStartX + cellWidth, startY - 15); // end of the line
                 contentStream.stroke();
 
                 for (int day = 1; day <= yearMonth.lengthOfMonth(); day++) {
                     float cellX = monthStartX;
                     float cellY = startY - (day * cellHeight);
 
-                    // Überprüfen, ob es ein Feiertag oder eine Müllabfuhr gibt
+                    // the reason of the day, if the user entered one
                     String rawReason = "";
                     if (reasonsMap != null && reasonsMap.containsKey(day)) {
                         rawReason = reasonsMap.get(day);
                     }
 
-                    // Feiertag prüfen
+                    // a public holiday is always shown, even without a garbage collection
                     Holiday holiday = holidaysMap.get(yearMonth.atDay(day));
                     String collectionReason = ReasonEncoder.display(rawReason);
                     String reason = holiday == null ? collectionReason
@@ -119,49 +117,49 @@ public class CalendarPDFGenerator {
                     String weekday = getWeekdayName(YearMonth.of(year, month).atDay(day).getDayOfWeek().getValue());
                     boolean isSunday = "Sonntag".equalsIgnoreCase(weekday) || "So".equalsIgnoreCase(weekday);
 
-                    // Zelle zeichnen
+                    // background of the cell
                     if (holiday != null || isSunday) {
                         if (holiday != null && holiday.allowsGarbageCollection() && !collectionReason.isEmpty()) {
                             contentStream.setNonStrokingColor(165, 165, 165);
                         } else {
-                            contentStream.setNonStrokingColor(192, 192, 192); // Grau für Feiertage
+                            contentStream.setNonStrokingColor(192, 192, 192); // gray for public holidays
                         }
                     } else if (isGarbageDay) {
                         contentStream.setNonStrokingColor(128, 128, 128);
                     } else if (hasSpecial) {
-                        contentStream.setNonStrokingColor(220, 220, 220); // Grau für Sonderfälle
+                        contentStream.setNonStrokingColor(220, 220, 220); // light gray for special collections
                     } else {
-                        contentStream.setNonStrokingColor(255, 255, 255); // Weiß (Standard)
+                        contentStream.setNonStrokingColor(255, 255, 255); // white (default)
                     }
 
                     contentStream.addRect(cellX, cellY, cellWidth, -cellHeight);
                     contentStream.fill();
                     contentStream.stroke();
 
-                    // Text in der Zelle
-                    String text = String.format("%02d", day); // Nur der Tag
-                    String weekdayText = weekday; // Wochentag
+                    // text of the cell
+                    String text = String.format("%02d", day); // only the day number
+                    String weekdayText = weekday; // weekday name
 
-                    // Zeilenumbruch für reasonText: Splitte den Text an '\n' und schreibe jede Zeile
+                    // one line per reason of the cell
                     String[] reasonLines = reason.split("\n");
 
-                    contentStream.setNonStrokingColor(0, 0, 0); // Schwarz für Text
+                    contentStream.setNonStrokingColor(0, 0, 0); // black text
                     contentStream.beginText();
-                    contentStream.newLineAtOffset(cellX + 1, cellY - 12); // Tagnummer
+                    contentStream.newLineAtOffset(cellX + 1, cellY - 12); // day number
                     contentStream.showText(text);
                     contentStream.endText();
 
                     contentStream.beginText();
-                    contentStream.newLineAtOffset(cellX + 13, cellY - 12); // Wochentag
+                    contentStream.newLineAtOffset(cellX + 13, cellY - 12); // weekday
                     contentStream.showText(weekdayText);
                     contentStream.endText();
 
-                    // Grund (Reason) mit Zeilenumbruch verarbeiten
+                    // the reasons are written next to the weekday
                     float reasonStartY = cellY - 7;
-                    // Ein einzelner Grund darf die ganze Spalte nutzen, mehrere werden aufgeteilt
+                    // a single reason may use the whole column, several are split into two columns
                     int elementsPerRow = reasonLines.length == 1 ? 1 : 2;
 
-                    // Berechne, wie viele Zeilen benötigt werden
+                    // number of text rows below the day number
                     int numberOfRows = (int) Math.ceil(reasonLines.length / (double) elementsPerRow);
 
                     float fontSize = 8;
@@ -171,10 +169,10 @@ public class CalendarPDFGenerator {
                     }
 
                     float xOffsetCellx = cellX + 24;
-                    // Nutzbarer Platz bis zur nächsten Monatsspalte
+                    // usable width up to the next month column
                     float slotWidth = (cellWidth - 26) / elementsPerRow;
                     for (int i = 0; i < numberOfRows; i++) {
-                        // Berechne den Y-Offset für diese Zeile (konstant für alle Elemente der Zeile)
+                        // y offset of the row, constant for every element of the row
                         float yOffset;
                         if (reasonLines.length < 3) {
                             yOffset = reasonStartY - (i * 6) - 3;
@@ -182,11 +180,11 @@ public class CalendarPDFGenerator {
                             yOffset = reasonStartY - (i * 6);
                         }
                         for (int j = 0; j < elementsPerRow; j++) {
-                            int index = i * elementsPerRow + j;  // Bestimmt den Index des aktuellen Elements
+                            int index = i * elementsPerRow + j;  // element of the current row
                             if (index < reasonLines.length) {
                                 contentStream.beginText();
 
-                                // Berechne den X-Offset basierend auf der Spalte (j)
+                                // x offset of the column inside the cell
                                 float xOffset = xOffsetCellx + (j * slotWidth);
                                 contentStream.newLineAtOffset(xOffset, yOffset);
                                 contentStream.showText(fitText(reasonLines[index], FONT_REGULAR, fontSize, slotWidth - 2));
@@ -197,12 +195,12 @@ public class CalendarPDFGenerator {
                     }
 
                     contentStream.setFont(FONT_REGULAR, 8);
-                    // Horizontale Linie unter dem Tag
+                    // horizontal line below the day
                     contentStream.moveTo(cellX, cellY - cellHeight);
                     contentStream.lineTo(cellX + cellWidth, cellY - cellHeight);
                     contentStream.stroke();
 
-                    // Vertikale Trennlinien
+                    // vertical separator lines
                     contentStream.moveTo(cellX, cellY);
                     contentStream.lineTo(cellX, cellY - cellHeight);
                     contentStream.stroke();
@@ -224,8 +222,8 @@ public class CalendarPDFGenerator {
     }
 
     /**
-     * Kürzt einen Text so, dass er in die vorgegebene Breite passt. Langer Text wird mit
-     * "..." abgekürzt, damit Sonderfall-Bezeichnungen nicht in die nächste Monatsspalte laufen.
+     * Shortens a text so that it fits into the given width. Long text is abbreviated with "..."
+     * to keep a special collection name out of the column of the next month.
      */
     private String fitText(String text, PDType1Font font, float fontSize, float maxWidth) {
         try {
@@ -245,8 +243,8 @@ public class CalendarPDFGenerator {
     }
 
     /**
-     * Prüft, ob der Zellwert einen regulären Müllabfuhr-Typ enthält. Feiertage und
-     * Sonderfälle (markierte Texte) bleiben dabei unberücksichtigt.
+     * Checks whether the cell value contains a regular garbage type. Public holidays and special
+     * collections (marked texts) are ignored.
      */
     private boolean hasGarbageType(String rawReason) {
         for (String line : ReasonEncoder.splitLines(rawReason)) {

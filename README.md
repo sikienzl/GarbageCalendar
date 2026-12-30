@@ -37,7 +37,7 @@
    cd GarbageCalendar
    ```
 2. Ensure JDK 17 or newer is installed. Verify it with `java -version`.
-3. Build the application with `./gradlew clean build`.
+3. Build the application with `./gradlew clean build` (this also runs the tests).
 4. Run it with `./gradlew run`.
 
 ## 🖥️ Usage
@@ -64,6 +64,20 @@ only apply to a single city or municipality are not contained in the first three
 file offers them as a check box, and anything else can be entered with the context menu.
 Heiligabend is not a statutory holiday, but it is listed with `allowsGarbageCollection=true` because
 no waste is collected there.
+
+The garbage cans of a municipality are configured in `garbageCans.xml` next to the application. On
+the first start the file is created with the four typical bins (yellow, brown, black, blue) and it
+is never overwritten afterwards.
+
+## 🧪 Testing
+`./gradlew test` runs the regression suite, which pins the parts that are easy to get wrong and
+impossible to see in the GUI:
+
+- the Easter computus and therefore every movable holiday
+- the officially published number of statutory holidays of each of the 16 federal states
+- weekday rules such as Buß- und Bettag, and the states a holiday is restricted to
+- the encoding of the "Grund" column, so a re-opened reason dialog cannot lose an entry
+- writing and reading `garbageCans.xml`
 
 ## 🤝 Support & Donations
 For questions or support, contact: <sikienzl.github@t-online.de>
