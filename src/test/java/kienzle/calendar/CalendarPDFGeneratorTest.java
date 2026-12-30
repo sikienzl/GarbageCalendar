@@ -62,15 +62,25 @@ class CalendarPDFGeneratorTest {
     }
 
     @Test
-    void colourUsesTheColourOfTheConfiguredBin() {
-        assertEquals(Color.BLACK,
+    void colourUsesASoftenedVersionOfTheConfiguredBinColour() {
+        assertEquals(new Color(115, 115, 115),
                 CalendarPDFGenerator.backgroundOf("Restmuell", null, false, BINS, PdfStyle.COLOR));
-        assertEquals(new Color(0, 0, 255),
+        assertEquals(new Color(140, 140, 255),
                 CalendarPDFGenerator.backgroundOf("Papiermuell", null, false, BINS, PdfStyle.COLOR));
-        assertEquals(new Color(139, 69, 19),
+        assertEquals(new Color(139, 103, 76),
                 CalendarPDFGenerator.backgroundOf("Biomuell", null, false, BINS, PdfStyle.COLOR));
-        assertEquals(Color.YELLOW,
+        assertEquals(new Color(255, 255, 140),
                 CalendarPDFGenerator.backgroundOf("Plastikmuell", null, false, BINS, PdfStyle.COLOR));
+    }
+
+    @Test
+    void softeningKeepsTheHueButTamesSaturationAndBlack() {
+        assertEquals(new Color(255, 255, 140), CalendarPDFGenerator.softenForPrint(Color.YELLOW),
+                "the yellow of the yellow bin becomes a light print yellow");
+        assertEquals(new Color(115, 115, 115), CalendarPDFGenerator.softenForPrint(Color.BLACK),
+                "the black of the residual bin becomes a dark gray");
+        assertEquals(new Color(255, 175, 175), CalendarPDFGenerator.softenForPrint(new Color(255, 175, 175)),
+                "an already soft colour is kept as it is");
     }
 
     @Test
@@ -81,7 +91,7 @@ class CalendarPDFGeneratorTest {
 
     @Test
     void severalReasonsUseTheColourOfTheFirstWasteType() {
-        assertEquals(new Color(0, 0, 255), CalendarPDFGenerator.backgroundOf(
+        assertEquals(new Color(140, 140, 255), CalendarPDFGenerator.backgroundOf(
                 "~Christbaumsammlung~\nPapiermuell\nRestmuell", null, false, BINS, PdfStyle.COLOR));
     }
 
